@@ -19,18 +19,13 @@ public final class Ls9Elements {
     /**
      * Scene title words (indices 0..3). The title lives in the scene bulk
      * header at 0x00; StageMix's {@code SceneTitleParameter} and its
-     * {@code DecodeCurSceneData} decoder expose it as element 0x0193.
+     * {@code DecodeCurSceneData} decoder expose the dense element 403
+     * ({@code 0x0193}), which is {@code 03 13} on the wire and therefore
+     * {@code 0x0313} in this library's printed address form.
      */
-    public static final int SCENE_TITLE = 0x0193;
+    public static final int SCENE_TITLE = 0x0313;
     /** Current scene number as carried by the scene image (not populated on 1.35). */
-    public static final int SCENE_NUMBER = 0x0195;
-
-    /**
-     * Live current scene number (0..300), element {@code 0x0157} index 0.
-     * Firmware 1.35 answers this and updates it on every recall; the image
-     * alias above stays 0 and a request for it answers a constant 1.
-     */
-    public static final int CURRENT_SCENE_NUMBER = 0x0157;
+    public static final int SCENE_NUMBER = 0x0315;
 
     // Setup
     public static final int SETUP_NETWORK = 0x0228;

@@ -238,10 +238,16 @@ public final class Ls9Console implements AutoCloseable {
     // Low-level parameter access
     // ------------------------------------------------------------------
 
-    /** Sends a PARAMETER CHANGE with an unsigned value. */
+    /**
+     * Sends a PARAMETER CHANGE. Non-negative values go out as plain 7-bit
+     * groups; a negative value is encoded as 35-bit two's complement (which is
+     * what signed parameters such as pan, EQ gain or attenuator expect) instead
+     * of throwing, because every caller that computes a value from a signed
+     * range would otherwise have to remember {@link #setSigned}.
+     */
     public void set(ParameterAddress address, long value) throws IOException {
         ensureOpen();
-        transport.sendSysex(Ls9Sysex.parameterChange(deviceNumber, address, value));
+        transport.sendSysex(Ls9Sysex.parameterChange(deviceNumber, address, value, value < 0));
         lastValues.put(address, value);
     }
 
@@ -473,14 +479,15 @@ public final class Ls9Console implements AutoCloseable {
     }
 
     /**
-     * Health check that never disturbs the session: reads the current scene
-     * number and reports whether the console answered. Do <em>not</em> use the
-     * EtherMIDI {@code 0x50} liveness poll on firmware 1.35 — the console drops
-     * the session instead of answering.
+     * Health check that never disturbs the session: reads a published setup
+     * bit ({@code kSetupDIOCascadeIO/kDIOCascadeInOn}, element {@code 0x0157})
+     * and reports whether the console answered. Do <em>not</em> use the
+     * EtherMIDI {@code 0x50} liveness poll on firmware 1.35 — the console
+     * drops the session instead of answering.
      */
     public boolean isAlive() {
         try {
-            get(ParameterAddress.of(Ls9Elements.CURRENT_SCENE_NUMBER, 0, 0), 1500);
+            get(ParameterAddress.of(0x0157, 0, 0), 1500);
             return true;
         } catch (Exception e) {
             return false;
@@ -781,20 +788,19 @@ public final class Ls9Console implements AutoCloseable {
      * addresses are signed (EQ gain, attenuator, pan, ...), so convert those.
      */
     private static long signedValue(ParameterAddress address, long value) {
-        if (value < (1L << 34)) {
+        if (value < (1L << 31)) {
             return value;
         }
+        boolean signed = false;
         try {
             java.util.Optional<io.github.leocb.ls9.sysex.ParameterDefinition> definition =
                     io.github.leocb.ls9.sysex.Ls9ParameterRegistry.get()
                             .find(address.element(), address.index());
-            if (definition.isPresent() && definition.get().min() != null
-                    && definition.get().min().trim().startsWith("-")) {
-                return value - (1L << 35);
-            }
+            signed = definition.isPresent() && definition.get().min() != null
+                    && definition.get().min().trim().startsWith("-");
         } catch (RuntimeException ignored) {
         }
-        return value;
+        return io.github.leocb.ls9.sysex.Ls9Sysex.toSigned(value, signed);
     }
 
     private void ensureOpen() throws IOException {

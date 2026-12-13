@@ -82,12 +82,12 @@ public final class Ls9Sysex {
         b[i++] = (byte) GROUP_ID;
         b[i++] = (byte) MODEL_ID;
         b[i++] = (byte) address.dataCategory();
-        b[i++] = (byte) (address.element() >>> 7);
-        b[i++] = (byte) (address.element() & 0x7F);
-        b[i++] = (byte) (address.index() >>> 7);
-        b[i++] = (byte) (address.index() & 0x7F);
-        b[i++] = (byte) (address.channel() >>> 7);
-        b[i++] = (byte) (address.channel() & 0x7F);
+        b[i++] = (byte) addressPartHigh(address.element());
+        b[i++] = (byte) addressPartLow(address.element());
+        b[i++] = (byte) addressPartHigh(address.index());
+        b[i++] = (byte) addressPartLow(address.index());
+        b[i++] = (byte) addressPartHigh(address.channel());
+        b[i++] = (byte) addressPartLow(address.channel());
         System.arraycopy(value, 0, b, i, value.length);
         i += value.length;
         b[i] = (byte) 0xF7;
@@ -149,8 +149,8 @@ public final class Ls9Sysex {
     public static byte[] libraryAttributeRequest(int device, String module, int number,
                                                  ParameterAddress parameter) {
         return functionRequest(device, FN_LIBRARY_ATTRIBUTE, module,
-                encode14(number), encode14(parameter.element()), encode14(parameter.index()),
-                encode14(parameter.channel()));
+                encode14(number), encodeAddressPart(parameter.element()),
+                encodeAddressPart(parameter.index()), encodeAddressPart(parameter.channel()));
     }
 
     /** EXIST LIBRARY RANGE request. */
@@ -194,11 +194,11 @@ public final class Ls9Sysex {
         int i = 0;
         System.arraycopy(encode14(number), 0, data, i, 2);
         i += 2;
-        System.arraycopy(encode14(parameter.element()), 0, data, i, 2);
+        System.arraycopy(encodeAddressPart(parameter.element()), 0, data, i, 2);
         i += 2;
-        System.arraycopy(encode14(parameter.index()), 0, data, i, 2);
+        System.arraycopy(encodeAddressPart(parameter.index()), 0, data, i, 2);
         i += 2;
-        System.arraycopy(encode14(parameter.channel()), 0, data, i, 2);
+        System.arraycopy(encodeAddressPart(parameter.channel()), 0, data, i, 2);
         i += 2;
         System.arraycopy(encode7(value, VALUE_BYTES), 0, data, i, VALUE_BYTES);
         return functionCall(device, FN_LIBRARY_ATTRIBUTE, module, data);
@@ -256,18 +256,18 @@ public final class Ls9Sysex {
         if ((sub & 0xF0) == SUB_PARAMETER_REQUEST
                 && message.length >= 12
                 && (message[5] & 0xFF) == ParameterAddress.CURRENT_DATA) {
-            int element = decode14(message, 6);
-            int index = decode14(message, 8);
-            int channel = decode14(message, 10);
+            int element = decodeAddressPart(message, 6);
+            int index = decodeAddressPart(message, 8);
+            int channel = decodeAddressPart(message, 10);
             ParameterAddress address = new ParameterAddress(ParameterAddress.CURRENT_DATA, element, index, channel);
             return Ls9SysexMessage.parameterRequest(device, address, message);
         }
         if ((sub & 0xF0) == SUB_PARAMETER_CHANGE
                 && message.length >= 12
                 && (message[5] & 0xFF) == ParameterAddress.CURRENT_DATA) {
-            int element = decode14(message, 6);
-            int index = decode14(message, 8);
-            int channel = decode14(message, 10);
+            int element = decodeAddressPart(message, 6);
+            int index = decodeAddressPart(message, 8);
+            int channel = decodeAddressPart(message, 10);
             ParameterAddress address = new ParameterAddress(ParameterAddress.CURRENT_DATA, element, index, channel);
             int dataLength = Math.min(VALUE_BYTES, message.length - 13);
             if (dataLength < 0) {
@@ -289,9 +289,9 @@ public final class Ls9Sysex {
             if (message.length >= payloadOffset + 1) {
                 if (function.equals(FN_LIBRARY_ATTRIBUTE) && message.length >= payloadOffset + 8) {
                     number = decode14(message, payloadOffset);
-                    int element = decode14(message, payloadOffset + 2);
-                    int index = decode14(message, payloadOffset + 4);
-                    channel = decode14(message, payloadOffset + 6);
+                    int element = decodeAddressPart(message, payloadOffset + 2);
+                    int index = decodeAddressPart(message, payloadOffset + 4);
+                    channel = decodeAddressPart(message, payloadOffset + 6);
                     address = new ParameterAddress(DATA_OTHER, element, index, channel);
                     if (message.length >= payloadOffset + 8 + VALUE_BYTES) {
                         value = decode7(message, payloadOffset + 8, VALUE_BYTES);
@@ -336,6 +336,22 @@ public final class Ls9Sysex {
         return encode7(value & mask, bytes);
     }
 
+    /**
+     * Converts a received value to its logical number for a signed parameter.
+     * Firmware 1.35 sends negatives as 32-bit two's complement zero-extended
+     * into the 35-bit field (2^32 - 145 for a -14.5 dB GEQ band), while other
+     * paths use the documented 35-bit form; both are accepted.
+     */
+    public static long toSigned(long value, boolean signed) {
+        if (!signed || value < (1L << 31)) {
+            return value;
+        }
+        if (value >= (1L << 34)) {
+            return value - (1L << 35);
+        }
+        return value - (1L << 32);
+    }
+
     public static long decode7(byte[] b, int offset, int bytes) {
         long v = 0;
         for (int i = 0; i < bytes; i++) {
@@ -350,6 +366,33 @@ public final class Ls9Sysex {
 
     public static int decode14(byte[] b, int offset) {
         return ((b[offset] & 0x7F) << 7) | (b[offset + 1] & 0x7F);
+    }
+
+    /**
+     * Encodes one address field (element, index or channel) for a parameter
+     * message.
+     *
+     * <p>Yamaha's parameter list prints these fields as two bytes such as
+     * {@code 01 5E} for the input-channel cue at element 222. The library and
+     * the app carry that printed form directly as {@code 0x015E}; the two
+     * 7-bit wire bytes are therefore the high and low halves of the value,
+     * not a base-128 encoding of a 14-bit number.
+     */
+    public static byte[] encodeAddressPart(int value) {
+        return new byte[]{(byte) addressPartHigh(value), (byte) addressPartLow(value)};
+    }
+
+    /** Decodes one address field written by {@link #encodeAddressPart(int)}. */
+    public static int decodeAddressPart(byte[] b, int offset) {
+        return ((b[offset] & 0x7F) << 8) | (b[offset + 1] & 0x7F);
+    }
+
+    private static int addressPartHigh(int value) {
+        return (value >>> 8) & 0x7F;
+    }
+
+    private static int addressPartLow(int value) {
+        return value & 0x7F;
     }
 
     /**

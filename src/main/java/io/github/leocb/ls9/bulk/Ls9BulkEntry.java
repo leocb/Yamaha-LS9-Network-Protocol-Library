@@ -373,14 +373,15 @@ public final class Ls9BulkEntry {
             return null;
         }
         String text = new String(data, offset, size, StandardCharsets.US_ASCII);
-        int end = text.length();
-        while (end > 0) {
-            char c = text.charAt(end - 1);
-            if (c == 0 || c < 32 || c == ' ') {
-                end--;
-            } else {
-                break;
-            }
+        // Text fields are NUL terminated; anything after the first NUL is
+        // padding (the console writes 0x75) or stale bytes from a previous
+        // value, never part of the name.
+        int end = 0;
+        while (end < text.length() && text.charAt(end) != 0) {
+            end++;
+        }
+        while (end > 0 && text.charAt(end - 1) == ' ') {
+            end--;
         }
         return text.substring(0, end);
     }

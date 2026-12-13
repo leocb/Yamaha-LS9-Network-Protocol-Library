@@ -47,6 +47,7 @@ public final class SelfTest {
         testBulkDump();
         testMeters();
         testNames();
+        testSignedValues();
         testFaderTable();
         testParameterRegistry();
         testSnapshotIo();
@@ -70,6 +71,32 @@ public final class SelfTest {
         eq("F0 43 10 3E 12 01 00 33 00 00 00 37 00 00 00 06 37 F7",
                 Ls9Sysex.hex(change), "fader 56 = 0 dB");
 
+        // Setup-space addresses print as two bytes in Yamaha's parameter list
+        // (kSetupCueInput is 01 5E, kSetupOutPortAttLevel is 02 08, kEffect is
+        // 01 00). Each field is the high/low half of the value, not a
+        // base-128 pair; regression vectors for the setup write paths.
+        eq("F0 43 10 3E 12 01 01 5E 00 00 00 00 00 00 00 00 01 F7",
+                Ls9Sysex.hex(Ls9Sysex.parameterChange(0,
+                        ParameterAddress.of(0x015E, 0, 0), 1)),
+                "input 1 cue on");
+        eq("F0 43 10 3E 12 01 02 08 00 00 00 00 7F 7F 7F 78 40 F7",
+                Ls9Sysex.hex(Ls9Sysex.parameterChange(0,
+                        ParameterAddress.of(0x0208, 0, 0), -960, true)),
+                "OMNI 1 out-port level -96 dB");
+        eq("F0 43 10 3E 12 01 02 1F 00 02 00 00 00 00 03 54 60 F7",
+                Ls9Sysex.hex(Ls9Sysex.parameterChange(0,
+                        ParameterAddress.of(0x021F, 2, 0), 60000)),
+                "OMNI 1 delay time 600 ms");
+        eq("F0 43 10 3E 12 01 01 00 00 04 00 00 00 00 00 00 78 F7",
+                Ls9Sysex.hex(Ls9Sysex.parameterChange(0,
+                        ParameterAddress.of(0x0100, 4, 0), 120)),
+                "effect 1 BPM");
+        Ls9SysexMessage cue = Ls9Sysex.parse(Ls9Sysex.parameterChange(0,
+                ParameterAddress.of(0x015E, 0, 5), 1));
+        check(cue != null && cue.isParameterChange(), "parse input cue change");
+        eq(0x015E, cue.address().element(), "cue element round-trip");
+        eq(5, cue.address().channel(), "cue channel round-trip");
+
         ParameterAddress input48Mix1 = ParameterAddress.of(0x0043, 0x0005, 47);
         byte[] request = Ls9Sysex.parameterRequest(0, input48Mix1);
         eq("F0 43 30 3E 12 01 00 43 00 05 00 2F F7",
@@ -90,10 +117,11 @@ public final class SelfTest {
                 Ls9Sysex.hex(Ls9Sysex.moduleTrigger(0, "FRZPLAY_", 0, true)), "module trigger");
 
         // Scene attributes use the elements of the scene bulk header: title
-        // 0x0193 (indices 0..3), comment 0x0001 (indices 0..7). This matches
+        // word 0..3, comment 0x0001 (indices 0..7). The title's dense element
+        // 403 (0x0193) is 03 13 on the wire, i.e. 0x0313 here. This matches
         // StageMix storeSceneName:/storeSceneComment: and the current-data
         // header mapping in BulkScene.
-        eq(0x0193, Ls9Elements.SCENE_TITLE, "scene title element");
+        eq(0x0313, Ls9Elements.SCENE_TITLE, "scene title element");
         eq(0x0001, Ls9Elements.SCENE_COMMENT, "scene comment element");
         Ls9SysexMessage titleAttribute = Ls9Sysex.parse(Ls9Sysex.libraryAttribute(
                 0, Ls9Sysex.MODULE_SCENE, 12,
@@ -101,7 +129,7 @@ public final class SelfTest {
                 Ls9Sysex.packName4("Name")));
         check(titleAttribute != null, "parse scene title attribute");
         eq(12, titleAttribute.number(), "scene title library number");
-        eq(0x0193, titleAttribute.address().element(), "scene title attribute element");
+        eq(0x0313, titleAttribute.address().element(), "scene title attribute element");
         eq(1, titleAttribute.address().index(), "scene title attribute index");
         eq(0, titleAttribute.address().channel(), "scene title attribute channel");
         Ls9SysexMessage commentAttribute = Ls9Sysex.parse(Ls9Sysex.libraryAttribute(
@@ -120,7 +148,7 @@ public final class SelfTest {
                 ParameterAddress.of(Ls9Elements.SCENE_TITLE, 2, 0)));
         check(titleRequest != null, "parse scene title attribute request");
         eq(12, titleRequest.number(), "scene title request number");
-        eq(0x0193, titleRequest.address().element(), "scene title request element");
+        eq(0x0313, titleRequest.address().element(), "scene title request element");
         eq(2, titleRequest.address().index(), "scene title request index");
         check(titleRequest.value() == null, "scene title request has no value");
 
@@ -592,7 +620,20 @@ public final class SelfTest {
         check(Text.isPrintable("Kick"), "printable name accepted");
         check(!Text.isPrintable("\u0000\u0000\u0000\u0001"), "control bytes rejected");
         check(!Text.isPrintable("K\u00efck"), "non-ASCII rejected");
-        check(Ls9Elements.CURRENT_SCENE_NUMBER == 0x0157, "current scene number element");
+        // There is no live current scene number: 0x0157 is the published
+        // kSetupDIOCascadeIO on/off bit, not a scene number.
+        check(io.github.leocb.ls9.sysex.Ls9ParameterRegistry.get()
+                .find(0x0157, 0).isPresent(), "0x0157 is a published setup parameter");
+    }
+
+    private static void testSignedValues() {
+        // Firmware 1.35 sends negatives as 32-bit two's complement zero
+        // extended into the 35-bit field; the 35-bit form must still work.
+        eq(-145L, Ls9Sysex.toSigned(4294967151L, true), "32-bit negative (GEQ -14.5 dB)");
+        eq(-380L, Ls9Sysex.toSigned(4294966916L, true), "32-bit negative (dyn threshold)");
+        eq(-10L, Ls9Sysex.toSigned(34359738358L, true), "35-bit negative (pan)");
+        eq(145L, Ls9Sysex.toSigned(145L, true), "positive stays positive");
+        eq(4294967151L, Ls9Sysex.toSigned(4294967151L, false), "unsigned keeps the raw value");
     }
 
     private static void testFaderTable() {

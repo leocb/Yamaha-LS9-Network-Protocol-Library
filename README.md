@@ -464,8 +464,10 @@ Measured on an LS9-32 running 1.35; see `PROTOCOL.md` §1.13 for the raw values.
   words (`0x0193`) read as zero. `name()`, `currentTitle()` and `getSceneTitle()`
   read `Ls9Console.currentData()` (1.5 s cache) and only fall back to the words
   when the image is empty.
-* **The current scene number is element `0x0157`.** `0x0195` answers a constant
-  `1` and byte `0x12` of the image stays 0.
+* **There is no live current scene number.** `0x0157` is
+  `kSetupDIOCascadeIO/kDIOCascadeInOn` (a 0/1 bit; measured as 1 after recalls),
+  `0x0195` answers a constant `1`, and byte `0x12` of the image stays 0. Track
+  the number of a recall the client starts itself.
 * **Never use the `0x50` liveness poll.** The console closes the session instead
   of answering; use `Ls9Console.isAlive()`, which reads a parameter.
 * **Setup blocks need data number 512**, and `INCHNNL_`/`OUTCHNNL` are not real

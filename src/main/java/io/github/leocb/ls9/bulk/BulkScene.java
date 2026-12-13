@@ -108,10 +108,17 @@ public final class BulkScene {
         for (int i = 0; i < length; i++) {
             text[i] = (byte) (data[offset + i] & 0x7F);
         }
-        int end = text.length;
+        // The console pads the tail of these fields with 0x75 ('u') after a
+        // NUL terminator and leaves stale bytes from longer previous names
+        // beyond it, so the string ends at the first NUL, not at the first
+        // non-space byte from the right.
+        int end = 0;
+        while (end < text.length && text[end] != 0) {
+            end++;
+        }
         while (end > 0) {
             int c = text[end - 1] & 0xFF;
-            if (c == 0 || c == 0x7F || Character.isWhitespace((char) c)) {
+            if (c == 0x7F || Character.isWhitespace((char) c)) {
                 end--;
             } else {
                 break;

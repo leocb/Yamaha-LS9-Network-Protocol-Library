@@ -365,6 +365,15 @@ F7
 `n` is the device number (0 = MIDI channel 1). A PARAMETER REQUEST is identical
 but uses sub-status `3n` and has no value bytes.
 
+The element, index and channel fields are the two bytes as printed in
+`ParamChangeList_LS9.xls`; each byte is 7-bit and the pair is **not** a
+base-128 encoding of a 14-bit number. The input-channel cue is printed
+`01 5E` (element 222) and is therefore `0x015E` in `ParameterAddress`, and the
+out-port attenuator is printed `02 08` (element 264) and is `0x0208`. Elements
+below `0x80` (fader `0x0033`, GEQ `0x007F`) look like their plain value. The
+scene title is the exception inherited from the bulk image: dense 403 is
+`03 13` on the wire and `0x0313` here.
+
 Example (from Yamaha's documentation and user reports): INPUT 56 fader to 0 dB:
 
 ```
@@ -409,9 +418,9 @@ For `LibAtrbt`, the payload is:
 
 ```
 number (14-bit)
-element (14-bit)
-index (14-bit)
-channel (14-bit)
+element (printed hi/lo pair, as above)
+index (printed hi/lo pair)
+channel (printed hi/lo pair)
 value (five 7-bit bytes)
 ```
 
@@ -507,10 +516,10 @@ The byte at `0x12` is mapped to element `0x0195` by StageMix's
 `SceneNumberParameter`. **Hardware check (firmware 1.35): this byte is 0 in
 every stored scene image and in the current-data image, and a PARAMETER
 REQUEST for `0x0195/0/0` answers a constant 1 — it is not the current scene
-number.** The live number is element `0x0157` index 0, which tracks recalls
-made from the console and from the client (verified by recalling scenes 124,
-5 and 123 and reading it after each). Use the bulk header for title/comment/
-timestamp only.
+number.** There is no live current-scene number: `0x0157/0` is
+`kSetupDIOCascadeIO/kDIOCascadeInOn`, an on/off bit (measured: reads 1 after
+recalling scene 2 and scene 123). Track the number of a recall the client
+started itself; use the bulk header for title/comment/timestamp only.
 
 The title is the 16-character scene name; the comment is the longer text shown
 in LS9 Editor. Both are four-character words, matching the `kComment1..8`
@@ -850,7 +859,7 @@ remaining limits are explicit scope choices rather than open protocol issues.
    transferred losslessly, checksummed and 7-bit decoded. `Ls9BulkDecoder`
    expands the complete image through LS9 Editor's descriptor tables, and
    `BulkScene` exposes the scene header (title `0x0193`, comment `0x0001`,
-   timestamp `0x0002`, current number `0x0195`). There is no remaining
+   timestamp `0x0002`, flag byte `0x0195`). There is no remaining
    field-level editing gap for the published parameter surface.
 6. **`.yse` files.** Yamaha's proprietary project file format is not
    implemented by design; `Ls9SnapshotIO` provides a portable lossless snapshot
@@ -926,15 +935,22 @@ client should not read them directly.
 | `0x0114` input name | 0 | first 4 chars | always `1` (`\0\0\0\1`) |
 | `0x0114` input name | 1 | next 4 chars | **no reply** (times out) |
 | `0x0193` scene title | 0..3 | title words | `0` for all four |
-| `0x0195` scene number | 0 | current scene | constant `1` |
+| `0x0195` scene flag | 0 | current scene | constant `1` |
 
-The authoritative source for names, titles and the scene number is the bulk
-image (`0x0114`, `0x011E`..`0x0122` for module names, `0x0193` for the title,
-`0x0157` for the current scene). `Ls9Console.currentData()` adds a 1.5 s cache
+The authoritative source for names, titles and comments is the bulk image
+(`0x0114`, `0x011E`..`0x0122` for module names, `0x0193` for the title,
+`0x0001` for the comment). `Ls9Console.currentData()` adds a 1.5 s cache
 so a batch of name lookups costs one 17 KB transfer, and
 `Ls9InputChannel.name()`, `Ls9OutputChannel.name()`,
 `Ls9SceneControl.currentTitle()` and `Ls9Library.getSceneTitle()` go through it,
 falling back to the parameter words only when the image has nothing.
+
+**There is no live current-scene number in the published parameter list.**
+Element `0x0157` index 0 is `kSetupDIOCascadeIO/kDIOCascadeInOn`, a 0/1 bit
+(measured as 1 after recalling scenes 2 and 123), and byte `0x12` of the scene
+image is 0 in both stored and current images. A client must track the number of
+a recall it starts itself; a console-side recall is visible only through the
+changed image, not through a number.
 
 Setup bulk blocks (`MIXERSET`, `OUT_PORT`, `MONITOR_`, `MIDI_SET`, `LIB_NUM_`,
 `PREF_CUR`, `UDEF_CUR`, `PRGMCHG_`, `CTRLCHG_`, `UKEY_CUR`, `CFAD_CUR`) must be

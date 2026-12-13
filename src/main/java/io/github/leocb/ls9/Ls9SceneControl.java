@@ -76,9 +76,9 @@ public final class Ls9SceneControl {
 
     /**
      * Changes the stored title of a scene through LIBRARY ATTRIBUTE.
-     * The title is limited to 16 characters and uses element 0x0193, the
-     * same element as the scene bulk header (StageMix
-     * {@code storeSceneName:}).
+     * The title is limited to 16 characters and uses the wire form of the
+     * scene bulk header element ({@link Ls9Elements#SCENE_TITLE}, printed
+     * {@code 03 13}; StageMix {@code storeSceneName:}).
      */
     public void setTitle(int sceneNumber, String title) throws IOException {
         checkScene(sceneNumber, 1);

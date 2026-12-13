@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -87,8 +88,16 @@ public final class EtherMidiTransport implements MidiTransport {
      * Reusing a bounded pool avoids creating ~40 threads a second while still
      * allowing one short-lived connection at a time.
      */
+    /**
+     * The console opens a fresh reverse connection for every reply packet --
+     * meter frames alone reach forty a second -- and a connection that cannot
+     * be serviced is simply dropped, which shows up as a stalled meter or a
+     * parameter read that times out. Keep a warm core, a queue so a burst waits
+     * instead of being rejected, and enough headroom for bulk dumps running at
+     * the same time as meters.
+     */
     private final ExecutorService reversePool = new ThreadPoolExecutor(
-            0, 32, 30, TimeUnit.SECONDS, new SynchronousQueue<>(), r -> {
+            8, 96, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(1024), r -> {
                 Thread t = new Thread(r, "ls9-ethermidi-reverse");
                 t.setDaemon(true);
                 return t;
@@ -319,7 +328,10 @@ public final class EtherMidiTransport implements MidiTransport {
             // can open the reverse connection well before it sends the reply,
             // especially while meter streams are active. After the first
             // packet, use a short idle timeout to drain any burst and close.
-            r.setSoTimeout(2500);
+            // The console opens the connection immediately before sending, so
+            // a long wait here only parks a pool thread while other replies
+            // queue behind it.
+            r.setSoTimeout(900);
             // A reverse connection usually carries exactly one meter frame.
             // Buffered 8 KB streams per connection cost more than they save,
             // so read/write the socket directly.
@@ -332,8 +344,17 @@ public final class EtherMidiTransport implements MidiTransport {
                 } catch (SocketTimeoutException e) {
                     break;
                 }
-                EtherMidiPacket.Frame frame = EtherMidiPacket.decode(packet);
-                handleFrame(packet, frame, out);
+                EtherMidiPacket.Frame frame;
+                try {
+                    frame = EtherMidiPacket.decode(packet);
+                    handleFrame(packet, frame, out);
+                } catch (RuntimeException e) {
+                    // A short or malformed packet (the console answers some
+                    // out-of-range requests with a stub) must not kill the
+                    // reader thread: losing it silently stops all parameter
+                    // and meter traffic for the rest of the session.
+                    LOG.log(Level.FINE, "discarding unreadable console reply: {0}", e.toString());
+                }
                 // One reply per reverse connection. The console opens a fresh
                 // connection for every reply packet (meters, parameter reads
                 // and every bulk-dump packet) and continues only once the
