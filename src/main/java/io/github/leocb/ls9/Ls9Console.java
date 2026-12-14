@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import io.github.leocb.ls9.bulk.BulkDump;
@@ -59,6 +60,12 @@ public final class Ls9Console implements AutoCloseable {
     private final ConcurrentHashMap<String, CompletableFuture<Ls9SysexMessage>> pendingFunction = new ConcurrentHashMap<>();
     private final BulkDumpAssembler bulkAssembler = new BulkDumpAssembler();
     private final ConcurrentHashMap<ParameterAddress, Long> lastValues = new ConcurrentHashMap<>();
+    /**
+     * Non-fatal diagnostics for inbound SysEx categories the client does not
+     * implement (for example {@code 0x51}/{@code 0x7F} in a future capture).
+     * They are counted, never surfaced as features and never thrown.
+     */
+    private final ConcurrentHashMap<Integer, AtomicLong> unhandledCategories = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<Ls9Listener> listeners = new CopyOnWriteArrayList<>();
     private final AtomicBoolean disconnectNotified = new AtomicBoolean();
     private volatile boolean closed;
@@ -107,6 +114,8 @@ public final class Ls9Console implements AutoCloseable {
         private int listenPort = EtherMidiTransport.DEFAULT_TCP_PORT;
         private int keepaliveIntervalMs = 0;
         private int liveTimeoutMs = 3000;
+        private int idleTimeoutMs = EtherMidiTransport.DEFAULT_IDLE_TIMEOUT_MS;
+        private int meterIdleTimeoutMs = EtherMidiTransport.DEFAULT_METER_IDLE_TIMEOUT_MS;
         private Runnable onLiveLost;
         private MidiTransport transport;
 
@@ -197,8 +206,32 @@ public final class Ls9Console implements AutoCloseable {
         }
 
         /**
-         * Invoked when an enabled keepalive poll fails. The session is not torn
-         * down automatically; the socket's own disconnect handling still runs.
+         * Silence after the last received frame before the session is declared
+         * dead and {@code onDisconnected} fires. Default 5000 ms (StageMix's
+         * watchdog); 0 disables it. The transport never sends the destructive
+         * {@code 0x50} poll from this path.
+         */
+        public Builder idleTimeoutMs(int idleTimeoutMs) {
+            if (idleTimeoutMs < 0) {
+                throw new IllegalArgumentException("idleTimeoutMs must be >= 0");
+            }
+            this.idleTimeoutMs = idleTimeoutMs;
+            return this;
+        }
+
+        /** How long a meter reverse connection may idle before it is closed. */
+        public Builder meterIdleTimeoutMs(int meterIdleTimeoutMs) {
+            if (meterIdleTimeoutMs <= 0) {
+                throw new IllegalArgumentException("meterIdleTimeoutMs must be > 0");
+            }
+            this.meterIdleTimeoutMs = meterIdleTimeoutMs;
+            return this;
+        }
+
+        /**
+         * Invoked when an enabled keepalive poll fails. The idle watchdog
+         * ({@link #idleTimeoutMs(int)}) may later tear the session down; a
+         * failed poll already fires at most once per outage.
          */
         public Builder onLiveLost(Runnable onLiveLost) {
             this.onLiveLost = onLiveLost;
@@ -224,6 +257,8 @@ public final class Ls9Console implements AutoCloseable {
                         .listenPort(listenPort)
                         .keepaliveIntervalMs(keepaliveIntervalMs)
                         .liveTimeoutMs(liveTimeoutMs)
+                        .idleTimeoutMs(idleTimeoutMs)
+                        .meterIdleTimeoutMs(meterIdleTimeoutMs)
                         .onLiveLost(onLiveLost);
             }
             Ls9Console console = new Ls9Console(t, deviceNumber, timeoutMs);
@@ -372,6 +407,49 @@ public final class Ls9Console implements AutoCloseable {
         transport.sendSysexBatch(packets);
     }
 
+    /**
+     * Sends one block and verifies it by reading the same module/number back.
+     *
+     * <p>The console never acknowledges a received bulk block, ignores a bad
+     * count/checksum/module and abandons out-of-order packets silently (see
+     * {@code PROTOCOL.md} §2.1.2). Sending is therefore not evidence that the
+     * block landed. This method re-requests the block and compares the logical
+     * image; a timeout or a mismatch is a typed {@link Ls9BlockException}
+     * naming the block.
+     */
+    public void sendBulkDumpVerified(BulkDump dump) throws IOException {
+        sendBulkDumpVerified(dump, Math.max(timeoutMs, 5000));
+    }
+
+    /** @see #sendBulkDumpVerified(BulkDump) */
+    public void sendBulkDumpVerified(BulkDump dump, int waitMs) throws IOException {
+        ensureOpen();
+        try {
+            sendBulkDump(dump);
+        } catch (IOException e) {
+            throw new Ls9BlockException(dump.module(), dump.number(), false,
+                    "restore send failed for " + dump.module().trim() + " #"
+                            + dump.number() + ": " + e.getMessage(), e);
+        }
+        BulkDump echo;
+        try {
+            echo = requestBulkDump(dump.module(), dump.number(), waitMs);
+        } catch (Ls9Exception e) {
+            throw new Ls9BlockException(dump.module(), dump.number(), true,
+                    "restore verification failed for " + dump.module().trim() + " #"
+                            + dump.number() + ": no read-back within "
+                            + Math.max(500, waitMs) + " ms");
+        }
+        if (!dump.contentEquals(echo) || dump.length() != echo.length()) {
+            throw new Ls9BlockException(dump.module(), dump.number(), false,
+                    "restore verification failed for " + dump.module().trim() + " #"
+                            + dump.number() + ": sent " + dump.length() + " bytes (checksum 0x"
+                            + String.format("%02X", dump.checksum()) + "), read back "
+                            + echo.length() + " bytes (checksum 0x"
+                            + String.format("%02X", echo.checksum()) + ")");
+        }
+    }
+
     private static String bulkKey(String module, int number) {
         return module + "\u0000" + number;
     }
@@ -427,6 +505,29 @@ public final class Ls9Console implements AutoCloseable {
     public void subscribeMeters(int ul, int lu, int ll, int count) throws IOException {
         ensureOpen();
         transport.sendSysex(MeterCodec.request(deviceNumber, ul, lu, ll, count));
+    }
+
+    /**
+     * Requests the {@code UL = 0x7E} all-categories frame once. The console
+     * consumes that subscription after one frame, so call this again for every
+     * refresh. Use the per-group subscriptions for continuous screen meters.
+     */
+    public void requestAllMeters() throws IOException {
+        ensureOpen();
+        transport.sendSysex(MeterCodec.allCategories(deviceNumber));
+    }
+
+    /** Number of inbound SysEx frames with this category that were ignored. */
+    public long unhandledCategoryCount(int category) {
+        AtomicLong count = unhandledCategories.get(category & 0x7F);
+        return count == null ? 0 : count.get();
+    }
+
+    /** Snapshot of the ignored inbound SysEx categories and their counts. */
+    public java.util.Map<Integer, Long> unhandledCategories() {
+        java.util.Map<Integer, Long> out = new java.util.TreeMap<>();
+        unhandledCategories.forEach((category, count) -> out.put(category, count.get()));
+        return out;
     }
 
     /** Stops all meter transmission. */
@@ -500,6 +601,27 @@ public final class Ls9Console implements AutoCloseable {
 
     public MidiTransport transport() {
         return transport;
+    }
+
+    /**
+     * Pauses the EtherMIDI idle watchdog while the client deliberately stops
+     * sending and answering traffic (app background). A no-op for transports
+     * that do not have a watchdog.
+     */
+    public void suspendIdleWatchdog() {
+        if (transport instanceof EtherMidiTransport ether) {
+            ether.suspendIdleWatchdog();
+        }
+    }
+
+    /**
+     * Resumes the idle watchdog with a fresh grace window. Call this before
+     * the client starts polling again after {@link #suspendIdleWatchdog()}.
+     */
+    public void resumeIdleWatchdog() {
+        if (transport instanceof EtherMidiTransport ether) {
+            ether.resumeIdleWatchdog();
+        }
     }
 
     public void addListener(Ls9Listener listener) {
@@ -747,19 +869,7 @@ public final class Ls9Console implements AutoCloseable {
             ParameterAddress address = parsed.address();
             long value = parsed.value() == null ? 0 : parsed.value();
             value = signedValue(address, value);
-            lastValues.put(address, value);
-            CompletableFuture<Long> future = pending.get(address);
-            if (future != null) {
-                future.complete(value);
-            }
-            Ls9ParameterEvent event = new Ls9ParameterEvent(address, value, parsed.raw());
-            for (Ls9Listener l : listeners) {
-                try {
-                    l.onParameterChange(event);
-                } catch (RuntimeException ignored) {
-                    // keep the reader thread alive
-                }
-            }
+            notifyParameterChange(address, value, parsed.raw());
         } else if (parsed.isFunctionCall()) {
             // Ignore echoes of our own 0x3n requests; only 0x1n replies
             // complete a pending request.
@@ -778,6 +888,57 @@ public final class Ls9Console implements AutoCloseable {
                 } catch (RuntimeException ignored) {
                     // keep the reader thread alive
                 }
+            }
+        } else if (parsed.type() == Ls9SysexMessage.Type.OTHER) {
+            // Unknown category (0x51/0x7F/anything not implemented): count it
+            // so a future capture can identify it, never throw and never treat
+            // it as a feature.
+            byte[] raw = parsed.raw();
+            if (raw.length > 5) {
+                unhandledCategories.computeIfAbsent(raw[5] & 0x7F,
+                        key -> new AtomicLong()).incrementAndGet();
+            }
+        }
+    }
+
+    /**
+     * Dispatches one PARAMETER CHANGE. An all-channels broadcast is fanned out
+     * to every channel the published parameter definition declares, because
+     * every downstream key ({@code lastValues}, pending reads and listener
+     * events) is per address. If the element has no definition the broadcast
+     * address is delivered unchanged rather than dropped.
+     */
+    private void notifyParameterChange(ParameterAddress address, long value, byte[] raw) {
+        if (address.channel() == ParameterAddress.ALL_CHANNELS) {
+            CompletableFuture<Long> broadcast = pending.get(address);
+            if (broadcast != null) {
+                broadcast.complete(value);
+            }
+            java.util.Optional<io.github.leocb.ls9.sysex.ParameterDefinition> definition =
+                    io.github.leocb.ls9.sysex.Ls9ParameterRegistry.get()
+                            .find(address.element(), address.index());
+            if (definition.isPresent() && definition.get().maxChannel() > 0) {
+                for (int channel = 0; channel <= definition.get().maxChannel(); channel++) {
+                    emitParameterChange(address.withChannel(channel), value, raw);
+                }
+                return;
+            }
+        }
+        emitParameterChange(address, value, raw);
+    }
+
+    private void emitParameterChange(ParameterAddress address, long value, byte[] raw) {
+        lastValues.put(address, value);
+        CompletableFuture<Long> future = pending.get(address);
+        if (future != null) {
+            future.complete(value);
+        }
+        Ls9ParameterEvent event = new Ls9ParameterEvent(address, value, raw);
+        for (Ls9Listener l : listeners) {
+            try {
+                l.onParameterChange(event);
+            } catch (RuntimeException ignored) {
+                // keep the reader thread alive
             }
         }
     }

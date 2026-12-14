@@ -25,6 +25,13 @@ public final class Ls9Sync {
     public static final int GEQ_MAX = 199;
     public static final int EFFECT_MAX = 199;
 
+    /**
+     * Pause between verified restore blocks. The console receives data packets
+     * on one MIDI task; a short gap keeps a large restore from competing with
+     * its own read-back.
+     */
+    public static final int DEFAULT_BLOCK_DELAY_MS = 50;
+
     private final Ls9Console console;
 
     public Ls9Sync(Ls9Console console) {
@@ -105,6 +112,19 @@ public final class Ls9Sync {
     }
 
     /**
+     * Highest scene number through {@code LibRdMax}, without probing every
+     * entry. The actual occupied range still comes from {@code LibExist}.
+     */
+    public int sceneMax() throws IOException {
+        return console.library().max(Ls9Sysex.MODULE_SCENE);
+    }
+
+    /** Highest entry of a library module (see {@link Ls9Library#max(String)}). */
+    public int libraryMax(String module) throws IOException {
+        return console.library().max(module);
+    }
+
+    /**
      * Downloads current data, setup blocks and the scene list. Library contents
      * and scene metadata are not included.
      */
@@ -149,19 +169,60 @@ public final class Ls9Sync {
      * active state after setup and library blocks have been written.
      */
     public void upload(Ls9Snapshot snapshot) throws IOException {
-        for (BulkDump d : snapshot.setup().values()) {
-            console.sendBulkDump(d);
-        }
-        for (BulkDump d : snapshot.scenes().values()) {
-            console.sendBulkDump(d);
-        }
+        upload(snapshot, DEFAULT_BLOCK_DELAY_MS);
+    }
+
+    /**
+     * Uploads a snapshot with a pause between blocks.
+     *
+     * <p>Every block is read back and compared; the console has no receive
+     * acknowledgement, so a send that is not verified is not success. The small
+     * inter-block delay gives the single MIDI receive task time to apply the
+     * block before the next burst starts. A failure stops the upload and is
+     * thrown as {@link Ls9BlockException} naming the block.
+     */
+    public void upload(Ls9Snapshot snapshot, int interBlockDelayMs) throws IOException {
+        upload(snapshot, interBlockDelayMs, null);
+    }
+
+    /**
+     * Called once per block immediately before it is sent. A listener may
+     * report progress and abort by throwing; {@link Ls9BlockException} is
+     * reserved for verification failures, so use an ordinary
+     * {@link IOException} (for example "cancelled"). This is the single
+     * verified-restore loop; every caller shares it so ordering, pacing and
+     * read-back cannot drift between backup and restore paths.
+     */
+    public interface UploadProgress {
+        void onBlock(BulkDump block, int done, int total) throws IOException;
+    }
+
+    /** @see #upload(Ls9Snapshot, int, UploadProgress) */
+    public void upload(Ls9Snapshot snapshot, int interBlockDelayMs,
+                       UploadProgress progress) throws IOException {
+        List<BulkDump> blocks = new ArrayList<>();
+        blocks.addAll(snapshot.setup().values());
+        blocks.addAll(snapshot.scenes().values());
         for (Map<Integer, BulkDump> map : snapshot.libraries().values()) {
-            for (BulkDump d : map.values()) {
-                console.sendBulkDump(d);
-            }
+            blocks.addAll(map.values());
         }
         if (snapshot.currentData() != null) {
-            console.sendBulkDump(snapshot.currentData());
+            blocks.add(snapshot.currentData());
+        }
+        for (int i = 0; i < blocks.size(); i++) {
+            if (i > 0 && interBlockDelayMs > 0) {
+                try {
+                    Thread.sleep(interBlockDelayMs);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new Ls9Exception("interrupted during restore pacing", e);
+                }
+            }
+            BulkDump block = blocks.get(i);
+            if (progress != null) {
+                progress.onBlock(block, i, blocks.size());
+            }
+            console.sendBulkDumpVerified(block);
         }
     }
 

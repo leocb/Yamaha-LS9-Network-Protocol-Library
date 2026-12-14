@@ -34,9 +34,12 @@ import io.github.leocb.ls9.sysex.ParameterDefinition;
  * last, byte-swapping each word, then complement and byte-swap.
  *
  * <p>Parameter values use the published wire addresses from
- * {@link Ls9BulkLayout}; title words are exposed at element {@code 0x0193}
- * indices 0..3, matching the scene decoder and StageMix. Names, value tables
- * and display ranges come from {@link Ls9ParameterRegistry}.
+ * {@link Ls9BulkLayout}; the header title words are exposed at element
+ * {@code 0x024B} indices 0..3 and the header flag at element {@code 0x024D}.
+ * Those are the wire elements LS9 Editor's scene descriptor and StageMix's
+ * incoming element table use; the older {@code 0x0193}/{@code 0x0195} values
+ * were internal key ids, not console addresses. Names, value tables and
+ * display ranges come from {@link Ls9ParameterRegistry}.
  */
 public final class Ls9BulkEntry {
 
@@ -49,7 +52,10 @@ public final class Ls9BulkEntry {
     public static final int RESERVED0_OFFSET = 0x14;
     public static final int RESERVED1_OFFSET = 0x18;
     public static final int PAYLOAD_OFFSET = 0x1C;
-    public static final int TITLE_ELEMENT = 0x0193;
+    /** Published wire element of the 16-byte header title. */
+    public static final int TITLE_ELEMENT = 0x024B;
+    /** Published wire element of the one-byte header flag. */
+    public static final int FLAG_ELEMENT = 0x024D;
 
     /** One decoded parameter value. */
     public record Value(ParameterAddress address, long value, Ls9BulkLayout.Field field,
@@ -97,7 +103,7 @@ public final class Ls9BulkEntry {
             map.put(ParameterAddress.of(TITLE_ELEMENT, i, 0), titleWord(i));
         }
         if (isScene()) {
-            map.put(ParameterAddress.of(0x0195, 0, 0), (long) u8(FLAG_OFFSET));
+            map.put(ParameterAddress.of(FLAG_ELEMENT, 0, 0), (long) u8(FLAG_OFFSET));
         }
         return Collections.unmodifiableMap(map);
     }
@@ -126,9 +132,9 @@ public final class Ls9BulkEntry {
             list.add(new Value(address, word, null, definition));
         }
         if (isScene()) {
-            ParameterAddress address = ParameterAddress.of(0x0195, 0, 0);
+            ParameterAddress address = ParameterAddress.of(FLAG_ELEMENT, 0, 0);
             long value = u8(FLAG_OFFSET);
-            ParameterDefinition definition = registry.find(0x0195, 0).orElse(null);
+            ParameterDefinition definition = registry.find(FLAG_ELEMENT, 0).orElse(null);
             list.add(new Value(address, value, null, definition));
         }
         return Collections.unmodifiableList(list);
@@ -345,7 +351,7 @@ public final class Ls9BulkEntry {
             consumer.accept(TITLE_ELEMENT, i, 0, titleWord(i));
         }
         if (isScene()) {
-            consumer.accept(0x0195, 0, 0, u8(FLAG_OFFSET));
+            consumer.accept(FLAG_ELEMENT, 0, 0, u8(FLAG_OFFSET));
         }
     }
 
@@ -393,7 +399,7 @@ public final class Ls9BulkEntry {
             }
             return titleWord(index);
         }
-        if (isScene() && element == 0x0195 && index == 0 && channel == 0) {
+        if (isScene() && element == FLAG_ELEMENT && index == 0 && channel == 0) {
             return (long) u8(FLAG_OFFSET);
         }
         Ls9BulkLayout.Field field = layout.fieldAt(element, index, channel);

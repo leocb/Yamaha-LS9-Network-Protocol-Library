@@ -18,8 +18,11 @@ import io.github.leocb.ls9.sysex.ParameterAddress;
  * image, whose 16-byte title, 32-byte comment and six-byte date sit at the same
  * offsets. The title is four four-character values at 0x00..0x0F, the comment
  * is eight four-character values at 0x38..0x57, and the timestamp is six bytes
- * at 0x58. The title words are also the four values mapped to element
- * {@code 0x0193}; the byte at 0x12 is mapped to element {@code 0x0195}.
+ * at 0x58. The title words are the four values of wire element
+ * {@code 0x024B}; the byte at 0x12 is wire element {@code 0x024D}. Those are
+ * the addresses LS9 Editor's scene descriptor and StageMix's incoming element
+ * table publish; the earlier {@code 0x0193}/{@code 0x0195} labels were
+ * StageMix key ids, never console addresses.
  *
  * <p>This class only covers the scene header. The rest of the block is the
  * packed mixer image; use {@link #raw()} to retain it losslessly.
@@ -38,9 +41,9 @@ public final class BulkScene {
     public static final int DATE_OFFSET = 0x58;
     /** Number of timestamp bytes: year, month, day, hour, minute, second. */
     public static final int DATE_BYTES = 6;
-    /** Offset of the undocumented scene byte mapped to element {@code 0x195}. */
+    /** Offset of the scene header flag byte, wire element {@code 0x024D}. */
     public static final int SCENE_BYTE_OFFSET = 0x12;
-    /** Offset of the title words, also element {@code 0x193} indices 0..3. */
+    /** Offset of the title words, wire element {@code 0x024B} indices 0..3. */
     public static final int SCENE_WORD_OFFSET = 0x00;
 
     private final BulkDump dump;
@@ -83,7 +86,7 @@ public final class BulkScene {
         return data.length >= TITLE_OFFSET + TITLE_WORDS * 4;
     }
 
-    /** The 16-character scene title (element {@code 0x0193}, indices 0..3). */
+    /** The 16-character scene title (element {@code 0x024B}, indices 0..3). */
     public String title() {
         if (!hasTitle()) {
             return "";
@@ -171,7 +174,7 @@ public final class BulkScene {
     }
 
     /**
-     * One of the four title words, also mapped to element {@code 0x193}
+     * One of the four title words, also mapped to element {@code 0x024B}
      * indices 0..3. Words are read little-endian, matching the ARM64 decoder's
      * native load.
      */
@@ -189,15 +192,16 @@ public final class BulkScene {
                 | ((data[offset + 3] & 0xFFL) << 24);
     }
 
-    /** The single undocumented scene byte mapped to element {@code 0x195}. */
+    /** The single scene header flag byte, element {@code 0x024D}. */
     public int sceneByte() {
         return byteAt(SCENE_BYTE_OFFSET);
     }
 
     /**
-     * Scene-header parameters keyed exactly as the StageMix decoder publishes
-     * them: elements {@code 0x0193}, {@code 0x0001}, {@code 0x0002} and
-     * {@code 0x0195}. Values are the raw numbers carried by the image; display
+     * Scene-header parameters under their published wire elements:
+     * {@code 0x024B} (title), {@code 0x0001} (comment), {@code 0x0002}
+     * (timestamp) and {@code 0x024D} (flag). Values are the raw numbers carried
+     * by the image; display
      * conversion still comes from the parameter/value tables.
      *
      * <p>Title and comment words are read little-endian here, matching
@@ -208,7 +212,7 @@ public final class BulkScene {
     public Map<ParameterAddress, Long> headerParameters() {
         Map<ParameterAddress, Long> out = new LinkedHashMap<>();
         for (int i = 0; i < 4; i++) {
-            out.put(ParameterAddress.of(0x0193, i, 0), sceneWord(i));
+            out.put(ParameterAddress.of(0x024B, i, 0), sceneWord(i));
         }
         if (hasComment()) {
             for (int i = 0; i < COMMENT_WORDS; i++) {
@@ -221,7 +225,7 @@ public final class BulkScene {
                 out.put(ParameterAddress.of(0x0002, 0, i), (long) byteAt(DATE_OFFSET + i));
             }
         }
-        out.put(ParameterAddress.of(0x0195, 0, 0), (long) sceneByte());
+        out.put(ParameterAddress.of(0x024D, 0, 0), (long) sceneByte());
         return Collections.unmodifiableMap(out);
     }
 

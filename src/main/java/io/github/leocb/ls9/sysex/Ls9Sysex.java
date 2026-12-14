@@ -43,6 +43,9 @@ public final class Ls9Sysex {
     public static final String FN_LIBRARY_INSERT = "LibIns__";
     public static final String FN_LIBRARY_EDIT_UNDO = "LibEdtUd";
     public static final String FN_LIBRARY_EXISTS = "LibExist";
+    // The firmware dispatcher uses function-table id 0x20 for LibRdMax; the
+    // older "entry 14" note described ChlPirCp. See PROTOCOL.md §2.
+    public static final String FN_LIBRARY_READ_MAX = "LibRdMax";
     public static final String FN_COLLECTION_STORE = "ColUnStr";
     public static final String FN_MODULE_TRIGGER = "ModFxTrg";
     public static final String FN_CHANNEL_PAIR = "ChlPirCp";
@@ -82,12 +85,15 @@ public final class Ls9Sysex {
         b[i++] = (byte) GROUP_ID;
         b[i++] = (byte) MODEL_ID;
         b[i++] = (byte) address.dataCategory();
-        b[i++] = (byte) addressPartHigh(address.element());
-        b[i++] = (byte) addressPartLow(address.element());
-        b[i++] = (byte) addressPartHigh(address.index());
-        b[i++] = (byte) addressPartLow(address.index());
-        b[i++] = (byte) addressPartHigh(address.channel());
-        b[i++] = (byte) addressPartLow(address.channel());
+        byte[] element = encodeAddressPart(address.element());
+        byte[] index = encodeAddressPart(address.index());
+        byte[] channel = encodeAddressPart(address.channel());
+        System.arraycopy(element, 0, b, i, 2);
+        i += 2;
+        System.arraycopy(index, 0, b, i, 2);
+        i += 2;
+        System.arraycopy(channel, 0, b, i, 2);
+        i += 2;
         System.arraycopy(value, 0, b, i, value.length);
         i += value.length;
         b[i] = (byte) 0xF7;
@@ -156,6 +162,16 @@ public final class Ls9Sysex {
     /** EXIST LIBRARY RANGE request. */
     public static byte[] libraryExistsRequest(int device, String module, int number) {
         return functionRequest(device, FN_LIBRARY_EXISTS, module, encode14(number));
+    }
+
+    /**
+     * READ LIBRARY MAX request ({@code LibRdMax}). The console answers with
+     * the module's highest memory number, so a range reader does not have to
+     * probe every entry. The reply carries only the 14-bit maximum; it does
+     * not echo the requested number.
+     */
+    public static byte[] libraryReadMaxRequest(int device, String module, int number) {
+        return functionRequest(device, FN_LIBRARY_READ_MAX, module, encode14(number));
     }
 
     /** Collection store ({@code ColUnStr}). */
@@ -299,6 +315,13 @@ public final class Ls9Sysex {
                 } else if (function.equals(FN_LIBRARY_EXISTS) && message.length >= payloadOffset + 7) {
                     // status, request number, top number, end number
                     number = decode14(message, payloadOffset + 1);
+                } else if (function.equals(FN_LIBRARY_READ_MAX) && message.length >= payloadOffset + 2) {
+                    // A request carries the 14-bit number; the reply payload
+                    // is only the 14-bit maximum and does not echo it, so a
+                    // reply is keyed as number 0.
+                    if ((sub & 0xF0) == SUB_PARAMETER_REQUEST) {
+                        number = decode14(message, payloadOffset);
+                    }
                 } else if (message.length >= payloadOffset + 4) {
                     number = decode14(message, payloadOffset);
                     channel = decode14(message, payloadOffset + 2);
@@ -377,14 +400,31 @@ public final class Ls9Sysex {
      * the app carry that printed form directly as {@code 0x015E}; the two
      * 7-bit wire bytes are therefore the high and low halves of the value,
      * not a base-128 encoding of a 14-bit number.
+     *
+     * <p>{@link ParameterAddress#ALL_CHANNELS} is the one exception: the IPA
+     * serialises its all-channels value as base-128 {@code 7F 7F}, while the
+     * printed pair of {@code 0x3FFF} would be {@code 3F 7F}. Accept both on
+     * decode and emit {@code 7F 7F} for a broadcast.
      */
     public static byte[] encodeAddressPart(int value) {
+        if (value == ParameterAddress.ALL_CHANNELS) {
+            return new byte[]{0x7F, 0x7F};
+        }
+        if (value < 0 || value > 0x3FFF || !ParameterAddress.isPrintedPair(value)) {
+            throw new IllegalArgumentException("address field 0x" + Integer.toHexString(value)
+                    + " is not a printed pair; use ParameterAddress.ofNumeric for numeric fields");
+        }
         return new byte[]{(byte) addressPartHigh(value), (byte) addressPartLow(value)};
     }
 
     /** Decodes one address field written by {@link #encodeAddressPart(int)}. */
     public static int decodeAddressPart(byte[] b, int offset) {
-        return ((b[offset] & 0x7F) << 8) | (b[offset + 1] & 0x7F);
+        int high = b[offset] & 0x7F;
+        int low = b[offset + 1] & 0x7F;
+        if (high == 0x7F && low == 0x7F) {
+            return ParameterAddress.ALL_CHANNELS;
+        }
+        return (high << 8) | low;
     }
 
     private static int addressPartHigh(int value) {

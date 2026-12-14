@@ -46,6 +46,13 @@ public final class EtherMidiTransport implements MidiTransport {
 
     public static final int DEFAULT_TCP_PORT = 12300;
     public static final int DEFAULT_CONNECT_TIMEOUT_MS = 5000;
+    /** Idle time after the last meter frame before a meter connection is closed. */
+    public static final int DEFAULT_METER_IDLE_TIMEOUT_MS = 1500;
+    /**
+     * Silence after the last received frame before the session is declared
+     * dead. StageMix runs a 5 s watchdog; 0 disables it.
+     */
+    public static final int DEFAULT_IDLE_TIMEOUT_MS = 5000;
 
     private static final Logger LOG = Logger.getLogger(EtherMidiTransport.class.getName());
 
@@ -59,6 +66,8 @@ public final class EtherMidiTransport implements MidiTransport {
     private int sessionRx;
     private byte[] authData;        // six-byte MAC, only used if challenged
     private int connectTimeoutMs = DEFAULT_CONNECT_TIMEOUT_MS;
+    private int meterIdleTimeoutMs = DEFAULT_METER_IDLE_TIMEOUT_MS;
+    private int idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS;
     private boolean autoReplyToOpen = true;
     private boolean reverseListen = true;
     private int listenPort = DEFAULT_TCP_PORT;
@@ -70,7 +79,26 @@ public final class EtherMidiTransport implements MidiTransport {
     private boolean livePending;
     private boolean liveResult;
     private volatile long lastWriteNanos;
+    private volatile long lastRxNanos = System.nanoTime();
     private volatile Thread keepaliveThread;
+    private volatile Thread watchdogThread;
+    /**
+     * The idle watchdog can be suspended while the client deliberately stops
+     * all traffic (an Android app in the background). Without this a console
+     * that relies on its own live probes would trip the timeout as soon as the
+     * client stops answering them. Suspending does not touch the socket.
+     */
+    private final Object idleLock = new Object();
+    private boolean idleWatchdogSuspended;
+    /** Ensures a dead session fires its close/disconnect callback only once. */
+    private final java.util.concurrent.atomic.AtomicBoolean closeNotified =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    /** Ensures an idle expiry tears the session down only once. */
+    private final java.util.concurrent.atomic.AtomicBoolean idleExpired =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    /** Ensures onLiveLost fires once per outage, not on every failed poll. */
+    private final java.util.concurrent.atomic.AtomicBoolean liveLostNotified =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     private volatile Socket socket;
     private volatile InputStream input;
@@ -84,17 +112,13 @@ public final class EtherMidiTransport implements MidiTransport {
     private final java.util.List<Socket> reverseSockets =
             java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     /**
-     * The console opens a fresh reverse connection for every meter frame.
-     * Reusing a bounded pool avoids creating ~40 threads a second while still
-     * allowing one short-lived connection at a time.
-     */
-    /**
-     * The console opens a fresh reverse connection for every reply packet --
-     * meter frames alone reach forty a second -- and a connection that cannot
-     * be serviced is simply dropped, which shows up as a stalled meter or a
-     * parameter read that times out. Keep a warm core, a queue so a burst waits
-     * instead of being rejected, and enough headroom for bulk dumps running at
-     * the same time as meters.
+     * The console opens a short-lived reverse connection for every reply
+     * packet. Meter frames reuse a connection, but parameter reads, bulk
+     * packets and live polls still arrive as separate connections; a
+     * connection that cannot be serviced is simply dropped, which shows up as
+     * a stalled meter or a parameter read that times out. Keep a warm core, a
+     * queue so a burst waits instead of being rejected, and enough headroom
+     * for bulk dumps running at the same time as meters.
      */
     private final ExecutorService reversePool = new ThreadPoolExecutor(
             8, 96, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(1024), r -> {
@@ -192,6 +216,37 @@ public final class EtherMidiTransport implements MidiTransport {
         return this;
     }
 
+    /**
+     * How long a reverse connection may stay silent after a meter frame before
+     * it is closed. Meter frames stream on one connection; parameter replies
+     * and bulk packets still use one packet per connection.
+     */
+    public EtherMidiTransport meterIdleTimeoutMs(int meterIdleTimeoutMs) {
+        if (meterIdleTimeoutMs <= 0) {
+            throw new IllegalArgumentException("meterIdleTimeoutMs must be > 0");
+        }
+        this.meterIdleTimeoutMs = meterIdleTimeoutMs;
+        return this;
+    }
+
+    /**
+     * Silence after the last received frame (on either socket) that marks the
+     * session dead. The watchdog closes the socket so the reader unblocks and
+     * the close callback fires; 0 disables it.
+     */
+    public EtherMidiTransport idleTimeoutMs(int idleTimeoutMs) {
+        if (idleTimeoutMs < 0) {
+            throw new IllegalArgumentException("idleTimeoutMs must be >= 0");
+        }
+        this.idleTimeoutMs = idleTimeoutMs;
+        return this;
+    }
+
+    /** Heartbeat for the idle watchdog, exposed for tests/diagnostics. */
+    public long lastReceivedNanos() {
+        return lastRxNanos;
+    }
+
     /** Callback invoked when a liveness check fails (timeout or {@code 0x52}). */
     public EtherMidiTransport onLiveLost(Runnable onLiveLost) {
         this.onLiveLost = onLiveLost;
@@ -277,6 +332,11 @@ public final class EtherMidiTransport implements MidiTransport {
 
         s.setSoTimeout(0);
         running = true;
+        lastRxNanos = System.nanoTime();
+        closeNotified.set(false);
+        idleExpired.set(false);
+        liveLostNotified.set(false);
+        live = true;
         Thread t = new Thread(this::readLoop, "ls9-ethermidi-reader");
         t.setDaemon(true);
         this.reader = t;
@@ -288,6 +348,7 @@ public final class EtherMidiTransport implements MidiTransport {
             at.start();
         }
         startKeepalive();
+        startWatchdog();
     }
 
     private void acceptLoop() {
@@ -332,11 +393,13 @@ public final class EtherMidiTransport implements MidiTransport {
             // a long wait here only parks a pool thread while other replies
             // queue behind it.
             r.setSoTimeout(900);
-            // A reverse connection usually carries exactly one meter frame.
-            // Buffered 8 KB streams per connection cost more than they save,
-            // so read/write the socket directly.
+            // A parameter reply or bulk packet uses one reverse connection.
+            // Meter frames stream on one connection for as long as the
+            // subscription lasts, so keep reading those until the console
+            // closes, a non-meter frame arrives, or the stream idles.
             InputStream in = r.getInputStream();
             OutputStream out = r.getOutputStream();
+            boolean meterConnection = false;
             while (running) {
                 byte[] packet;
                 try {
@@ -344,9 +407,10 @@ public final class EtherMidiTransport implements MidiTransport {
                 } catch (SocketTimeoutException e) {
                     break;
                 }
-                EtherMidiPacket.Frame frame;
+                boolean meter = false;
                 try {
-                    frame = EtherMidiPacket.decode(packet);
+                    EtherMidiPacket.Frame frame = EtherMidiPacket.decode(packet);
+                    meter = isMeterPayload(frame.payload());
                     handleFrame(packet, frame, out);
                 } catch (RuntimeException e) {
                     // A short or malformed packet (the console answers some
@@ -355,15 +419,21 @@ public final class EtherMidiTransport implements MidiTransport {
                     // and meter traffic for the rest of the session.
                     LOG.log(Level.FINE, "discarding unreadable console reply: {0}", e.toString());
                 }
-                // One reply per reverse connection. The console opens a fresh
-                // connection for every reply packet (meters, parameter reads
-                // and every bulk-dump packet) and continues only once the
-                // client releases the previous one. Leaving the socket open
-                // after the packet stalls multi-packet bulk transfers and can
-                // leave the console in an internal error state (firmware 1.35
-                // reports enet_ComCmd.c), so close it as soon as the packet
-                // has been handled.
-                break;
+                if (!meter) {
+                    // One reply per reverse connection. The console opens a
+                    // fresh connection for every parameter reply and every
+                    // bulk-dump packet and continues only once the client
+                    // releases the previous one. Leaving the socket open after
+                    // a non-meter packet stalls multi-packet bulk transfers and
+                    // can leave the console in an internal error state
+                    // (firmware 1.35 reports enet_ComCmd.c), so close it as
+                    // soon as the packet has been handled.
+                    break;
+                }
+                if (!meterConnection) {
+                    meterConnection = true;
+                    r.setSoTimeout(meterIdleTimeoutMs);
+                }
             }
         } catch (EOFException | SocketException e) {
             LOG.log(Level.FINE, "console reply connection closed: {0}", e.toString());
@@ -542,6 +612,112 @@ public final class EtherMidiTransport implements MidiTransport {
         t.start();
     }
 
+    private void startWatchdog() {
+        if (idleTimeoutMs <= 0) {
+            return;
+        }
+        Thread t = new Thread(this::watchdogLoop, "ls9-ethermidi-watchdog");
+        t.setDaemon(true);
+        watchdogThread = t;
+        t.start();
+    }
+
+    /**
+     * Pauses the idle watchdog without touching the connection. Use it when
+     * the client stops sending and answering traffic on purpose (a paused
+     * WebView or app); resume with {@link #resumeIdleWatchdog()} before normal
+     * work continues. Both calls are idempotent.
+     */
+    public void suspendIdleWatchdog() {
+        synchronized (idleLock) {
+            idleWatchdogSuspended = true;
+        }
+    }
+
+    /**
+     * Resumes the idle watchdog and grants a fresh grace window measured from
+     * now, so the time spent suspended is never counted as silence.
+     */
+    public void resumeIdleWatchdog() {
+        synchronized (idleLock) {
+            idleWatchdogSuspended = false;
+            lastRxNanos = System.nanoTime();
+        }
+    }
+
+    /** True while the idle watchdog is suspended. */
+    public boolean isIdleWatchdogSuspended() {
+        synchronized (idleLock) {
+            return idleWatchdogSuspended;
+        }
+    }
+
+    /**
+     * Declares the session dead when no frame has arrived on either socket for
+     * {@link #idleTimeoutMs}. A silently dead link (Wi-Fi drop, NAT timeout, a
+     * cable pull without RST) otherwise leaves the reader blocked forever, so
+     * the JS reconnect loop would never start. Closing the socket unblocks the
+     * reader; the close callback fires exactly once.
+     */
+    private void watchdogLoop() {
+        long timeoutNanos = idleTimeoutMs * 1_000_000L;
+        long checkMs = Math.max(50L, Math.min(1000L, idleTimeoutMs / 2L));
+        while (running) {
+            try {
+                Thread.sleep(checkMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            if (!running) {
+                return;
+            }
+            synchronized (idleLock) {
+                if (idleWatchdogSuspended) {
+                    continue;
+                }
+            }
+            if (System.nanoTime() - lastRxNanos > timeoutNanos) {
+                expireIdleSession();
+                return;
+            }
+        }
+    }
+
+    private void expireIdleSession() {
+        if (!idleExpired.compareAndSet(false, true)) {
+            return;
+        }
+        LOG.log(Level.WARNING, "EtherMIDI session idle for more than {0} ms; closing",
+                idleTimeoutMs);
+        markLive(false);
+        running = false;
+        ServerSocket ls = listener;
+        listener = null;
+        closeQuietly(ls);
+        closeReverseSockets();
+        closeQuietly(socket);
+        notifyClosedOnce();
+    }
+
+    /**
+     * Runs the close callback once per open session. The reader's own finally
+     * block and the idle watchdog can both reach this point.
+     */
+    private void notifyClosedOnce() {
+        if (!closeNotified.compareAndSet(false, true)) {
+            return;
+        }
+        Runnable cb = onClose;
+        if (cb != null) {
+            try {
+                cb.run();
+            } catch (RuntimeException ignored) {
+                // never let a callback kill a transport thread
+            }
+        }
+    }
+
     private void keepaliveLoop() {
         long intervalNanos = keepaliveIntervalMs * 1_000_000L;
         while (running) {
@@ -617,14 +793,7 @@ public final class EtherMidiTransport implements MidiTransport {
             listener = null;
             closeQuietly(ls);
             closeReverseSockets();
-            Runnable cb = onClose;
-            if (cb != null) {
-                try {
-                    cb.run();
-                } catch (RuntimeException ignored) {
-                    // never let a callback kill the reader thread
-                }
-            }
+            notifyClosedOnce();
         }
     }
 
@@ -699,14 +868,18 @@ public final class EtherMidiTransport implements MidiTransport {
             liveLock.notifyAll();
         }
         if (!ok) {
-            Runnable cb = onLiveLost;
-            if (cb != null) {
-                try {
-                    cb.run();
-                } catch (RuntimeException ignored) {
-                    // never let a callback kill a reader thread
+            if (liveLostNotified.compareAndSet(false, true)) {
+                Runnable cb = onLiveLost;
+                if (cb != null) {
+                    try {
+                        cb.run();
+                    } catch (RuntimeException ignored) {
+                        // never let a callback kill a reader thread
+                    }
                 }
             }
+        } else {
+            liveLostNotified.set(false);
         }
     }
 
@@ -745,6 +918,7 @@ public final class EtherMidiTransport implements MidiTransport {
         byte[] packet = new byte[length];
         System.arraycopy(header, 0, packet, 0, 4);
         readFully(in, packet, 4, length - 4);
+        lastRxNanos = System.nanoTime();
         return packet;
     }
 
@@ -818,6 +992,15 @@ public final class EtherMidiTransport implements MidiTransport {
             kt.interrupt();
             try {
                 kt.join(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        Thread wt = watchdogThread;
+        if (wt != null && wt != Thread.currentThread()) {
+            wt.interrupt();
+            try {
+                wt.join(500);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }

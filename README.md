@@ -39,7 +39,7 @@ Requires JDK 17 or newer. No third-party runtime dependencies.
 
 ```bash
 ./build.sh
-./test.sh          # 649 protocol/parameter/meter checks, including a fake LS9 over TCP
+./test.sh          # 860 protocol/parameter/meter checks, including a fake LS9 over TCP
 
 # compile and run the example
 javac --release 17 -cp out -d out \
@@ -78,7 +78,7 @@ Maven:
 <dependency>
   <groupId>com.github.leocb</groupId>
   <artifactId>Yamaha-LS9-Network-Protocol-Library</artifactId>
-  <version>v0.6.0</version>
+  <version>v0.7.0</version>
 </dependency>
 ```
 
@@ -90,11 +90,13 @@ Central release coordinates:
 <dependency>
   <groupId>io.github.leocb</groupId>
   <artifactId>ls9-java</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 
-Version `0.6.0` is published to Maven Central. Future releases are automated by
+Version `0.6.0` was the last published Maven Central release; `0.7.0` is the
+version in this tree until the release workflow publishes it. Future releases
+are automated by
 [`.github/workflows/publish.yml`](.github/workflows/publish.yml) when a `v*`
 tag is pushed. The workflow needs these repository secrets:
 
@@ -133,6 +135,7 @@ Ls9Console ls9 = Ls9Console.builder()
         .authMac("00:1A:2B:3C:4D:5E") // only if the console challenges
         .reverseListen(true) // listen on 12300 for the console's reply connections
         .keepaliveIntervalMs(0) // >0 polls with 0x50/0x51 when idle
+        .idleTimeoutMs(5000)    // 0 disables; closes a silent session (no 0x50 sent)
         .open();
 ```
 
@@ -143,6 +146,9 @@ the console from delivering replies.
 The console's liveness ("live") frames are always answered, so its own
 `OPEN` → `LIVE` check succeeds on connections it initiates. Optionally enable
 idle keepalive with `keepaliveIntervalMs`; `onLiveLost` reports a failed poll.
+The idle watchdog (`idleTimeoutMs`, default 5000) closes a link that has been
+silent for that long — the same 5 s rule StageMix uses — so a silently dead
+Wi-Fi link can reconnect; it sends no traffic and never uses `0x50`.
 The low-level transport also exposes `probeLive()`, `reset()` and typed
 `EtherMidiException`s for open/attach refusals.
 
@@ -177,14 +183,14 @@ traffic with the direct implementation.
 | `Ls9OutputChannel` | `faderRaw/setFaderRaw`, `faderDb/setFaderDb`, `on/setOn`, `balanceRaw/setBalanceRaw`, `balance/setBalance`, `attenuatorDb`, `name/setName` |
 | `Ls9SceneControl` | `recall`, `store`, `store(scene, title)`, `setTitle`, `storeUndo`, `recallUndo`, `currentTitle`, `edit(scene, Ls9Edit)` |
 | `Ls9Parameter` | Any generated parameter: `get/set`, `getRaw/setRaw`, `display`, `setDisplay`, `min`, `max`, `defaultValue` |
-| `Ls9Library` | `store`, `recall`, `unknownStore`, `unknownRecall`, undo, copy/paste/clear/cut/insert/editUndo, attributes, titles, `exists`, `edit`, `collectionStore`, `moduleTrigger`, `channelPair` |
+| `Ls9Library` | `store`, `recall`, `unknownStore`, `unknownRecall`, undo, copy/paste/clear/cut/insert/editUndo, attributes, titles, `exists`, `max`, `edit`, `collectionStore`, `moduleTrigger`, `channelPair` |
 | `BulkDumpTransfer` | `currentData`, `scene`, `library`, `setup`, `downloadScenes`, `downloadLibrary`, `downloadSetup`, upload methods |
 | `BulkDumpAssembler` | Reassembles multi-packet bulk dumps |
 | `BulkScene` | Scene title/comment/date and header parameters from a bulk block |
 | `Ls9BulkDecoder` | Full scene/current, setup-area and library parameter decode |
 | `Ls9BulkEntry` | Decoded header, values and checksum for any scene/library/setup image |
 | `Ls9BulkLayout` | Descriptor-derived layouts for 11 libraries and 39 setup areas |
-| `Ls9Sync` | `snapshot`, `fullSnapshot`, `upload`, `scenes`, `library`, `sceneInfo` |
+| `Ls9Sync` | `snapshot`, `fullSnapshot`, `upload` (verified per block), `scenes`, `library`, `sceneInfo`, `sceneMax`, `libraryMax` |
 | `Ls9MidiControl` | `programChange`, `controlChange`, `nrpn`, MMC stop/play/record/pause, reset, active sensing |
 | `Ls9SnapshotIO` | `save`/`load` of a portable snapshot file |
 
@@ -206,6 +212,11 @@ ls9.remember(a, 700);     // seed the last-value cache from a bulk image
 `lastValue(a)` returns the value from the latest change, request or
 `remember`, which lets an application combine a cached bulk image with live
 change messages without asking the console for every field.
+
+`of(...)` takes printed-pair fields (`0x015E` = wire `01 5E`). For a plain
+numeric element, index or channel use `ofNumeric(...)`; numeric 512 becomes
+printed `0x0400` and wire `04 00`. `ParameterAddress` rejects a raw field that
+is not a printed pair instead of silently mis-encoding it.
 
 `Ls9ParameterRegistry` loads all 1,033 published entries:
 
@@ -286,7 +297,10 @@ Ls9Snapshot restored = Ls9SnapshotIO.load(new File("show.ls9snap"));
 ls9.sync().upload(restored);
 ```
 
-For a full backup including all library types:
+The console never acknowledges a received bulk block, so `upload` reads every
+block back and compares it before continuing. A mismatch or timeout stops the
+restore with an `Ls9BlockException` naming the module and number; current data
+is still sent last. For a full backup including all library types:
 
 ```java
 Ls9Snapshot full = ls9.sync().fullSnapshot();
@@ -332,8 +346,14 @@ ls9.addListener(new Ls9Listener() {
 });
 ls9.subscribeMeters(MeterGroup.INPUT, MeterGroup.POINT_PRE_FADER, 0, 8);
 // ...
-ls9.stopMeters();
+ls9.stopMeters();   // UL=0x7F: stops every subscription, not one group
 ```
+
+A subscription stops after ten seconds without a re-submission. `0x7E` is a
+one-shot all-categories frame; `requestAllMeters()` sends it and it has to be
+sent again for every refresh. The codec also expands it into normal per-group
+frames with the firmware group table. `MeterCodec` rejects invalid group/point/
+channel requests locally because the console drops them without a reply.
 
 ## MIDI and MMC
 
@@ -460,14 +480,17 @@ This is experimental software. Use at your own risk, especially on a live show.
 Measured on an LS9-32 running 1.35; see `PROTOCOL.md` §1.13 for the raw values.
 
 * **Names and titles come from the bulk image.** The name parameters
-  (`0x0114`, `0x011B`..) answer a placeholder or not at all, and scene title
-  words (`0x0193`) read as zero. `name()`, `currentTitle()` and `getSceneTitle()`
-  read `Ls9Console.currentData()` (1.5 s cache) and only fall back to the words
-  when the image is empty.
+  (`0x0114`, `0x011B`..) answer a placeholder or not at all. `name()`,
+  `currentTitle()` and `getSceneTitle()` read `Ls9Console.currentData()`
+  (1.5 s cache) and only fall back to the parameter words when the image is
+  empty. Scene title words use wire element `0x024B` and the header flag
+  `0x024D` (the old `0x0193`/`0x0195` labels were StageMix key ids). The
+  historical "title reads zero" measurement was taken at the wrong element, so
+  console acceptance of a title write at `0x024B` is still unverified.
 * **There is no live current scene number.** `0x0157` is
-  `kSetupDIOCascadeIO/kDIOCascadeInOn` (a 0/1 bit; measured as 1 after recalls),
-  `0x0195` answers a constant `1`, and byte `0x12` of the image stays 0. Track
-  the number of a recall the client starts itself.
+  `kSetupDIOCascadeIO/kDIOCascadeInOn` (a 0/1 bit; measured as 1 after recalls)
+  and byte `0x12` of the image stays 0. Track the number of a recall the client
+  starts itself.
 * **Never use the `0x50` liveness poll.** The console closes the session instead
   of answering; use `Ls9Console.isAlive()`, which reads a parameter.
 * **Setup blocks need data number 512**, and `INCHNNL_`/`OUTCHNNL` are not real

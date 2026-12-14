@@ -19,7 +19,7 @@ Legend:
 | Feature | Firmware | Library | Status | Notes |
 |---|---|---|---|---|
 | TCP client to 12300 | yes | `EtherMidiTransport` | yes | `DEFAULT_TCP_PORT` |
-| Open request `0x20`, mode bitmap | yes | `EtherMidiPacket.openRequest` | yes | bitmap `3` (bits 0+1) |
+| Open request `0x20`, mode bitmap | yes | `EtherMidiPacket.openRequest` | yes | wire value `0x20000003` (bit 29 plus mode bits 0+1) |
 | Open ack `0x21`, session port/rx/capability | yes | `handshake()` | yes | adopts `reply[6]`, `reply[7]`, `reply[12..15]` |
 | Open error `0x22` | yes | `EtherMidiException.isOpenRefused` | yes | typed; one-shot retry with bit 0 when the bitmap lacks it |
 | MAC challenge `0x23` | yes | `YemAuth` + `authRequest` | yes | CRC-32 poly `0x04C11DB7` |
@@ -33,9 +33,10 @@ Legend:
 | Reset `0x40` | yes (both directions) | `reset()`, `EtherMidiPacket.reset` | yes | |
 | Short MIDI `0x11..0x13` | yes | `shortMidi`, `decode` | yes | |
 | SysEx `0x16`, 4980 max | yes | `sysex`, `MAX_PACKET_SIZE` | yes | |
-| Reverse connection on 12300 | yes | `reverseListen` | yes | one packet per connection, meters reused |
+| Reverse connection on 12300 | yes | `reverseListen` | yes | one packet per connection for replies/bulk; meter frames reuse the connection until `meterIdleTimeoutMs` |
 | Console-initiated open (`0x20`) | yes | `autoReplyToOpen` | yes | replies `0x21`, masks capability |
 | Console-initiated live (`0x50`) on reverse path | yes | `replyToLive` | yes | always answered, regardless of keepalive setting |
+| Idle session watchdog (5 s) | yes | `idleTimeoutMs` | yes | closes a silent session so the client reconnects; no traffic of its own |
 | Frame segmentation `NEXT`/`FIN` | yes | — | closed | GAP-4, no LS9 flow uses it |
 | Receive priority classes (`GROUP`/`PC`) | yes | n/a | n/a | console-side scheduling |
 | Two ports 12300 / 12301 | yes | 12300 only | closed | GAP-5, 12301 unused by LS9 clients |
@@ -62,7 +63,7 @@ Legend:
 | Parameter change / request | `Ls9Sysex` | yes |
 | Bulk dump request + decode | `BulkDumpCodec`, `Ls9BulkDecoder` | yes |
 | Scene store/recall/attributes | `Ls9SceneControl` | yes |
-| Level meters (reverse SysEx `0x21`) | `EtherMidiTransport.isMeterPacket` | yes |
+| Level meters (reverse SysEx `0x21`) | `EtherMidiTransport.isMeterPayload` | yes |
 | MIDI channel messages / MMC | `Ls9MidiControl` | yes |
 
 ### Bulk coding verification
@@ -125,7 +126,7 @@ feature.
 
 ## Tests
 
-Added to `SelfTest` (fake console over TCP, 18 new checks):
+Added to `SelfTest` (fake console over TCP):
 
 1. `testOpenErrorTyped` — `0x22` produces a typed open refusal.
 2. `testOpenRetryWithBitZero` — a bitmap without bit 0 is corrected and retried.
@@ -134,6 +135,22 @@ Added to `SelfTest` (fake console over TCP, 18 new checks):
 5. `testProbeLiveAndReset` — `probeLive()` succeeds on `0x51`; `reset()` sends
    `0x40`.
 6. `testProbeLiveTimeout` — no reply marks the session not live.
+7. `testReverseReplyConnection` — a parameter reply on its own reverse
+   connection is handled and the connection closes promptly.
+8. `testMeterConnectionReuse` — three meter frames 50 ms apart on one reverse
+   connection produce three callbacks; the socket closes only after the
+   configured idle timeout.
+9. `testIdleWatchdog` — a console that completes the handshake then goes silent
+   fires the close callback once within the idle timeout.
+10. `testIdleWatchdogNoFalsePositive` — continuous traffic never trips it.
+11. `testLibraryReadMax` — `LibRdMax` request/reply round trip.
+12. `testRestoreVerification` — every restore block is read back; one
+    corrupted block stops the upload with a typed, block-named failure.
+13. `testUnknownCategory` — an unhandled inbound SysEx category is counted and
+    does not break the session.
+14. `testAllMeterResend` — each UL=0x7E refresh sends a new all-categories
+    request; `testMeters` expands a synthetic all-groups frame and both rack
+    groups's all-points frames.
 
 A reverse-path live poll uses the same `handlePacket` path, so it is covered by
 the same test.
@@ -143,8 +160,8 @@ the same test.
 | Area | Coverage |
 |---|---|
 | Framing, handshake, auth, close, SysEx/MIDI | complete |
-| Reverse connections (replies, meters, live polls) | complete |
-| Live/keepalive | complete (GAP-2) |
+| Reverse connections (replies, meters, live polls) | complete (meters reuse a connection; replies stay one-shot) |
+| Live/keepalive | complete (GAP-2); idle watchdog `idleTimeoutMs` |
 | Typed error results | complete (GAP-1) |
 | Reset | complete (GAP-3) |
 | Segmentation, second port | closed (not used by LS9 flows) |

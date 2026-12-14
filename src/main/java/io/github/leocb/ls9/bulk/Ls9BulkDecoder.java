@@ -79,8 +79,9 @@ public final class Ls9BulkDecoder {
                         vb == null ? 0 : vb);
             }
         }
-        // Title words are not part of Layout.parameters(), but they are
-        // published at element 0x0193 and can change between scenes.
+        // Title and flag are header regions, not part of
+        // Layout.parameters(), but they are published under the same wire
+        // elements as the rest of the image and can change between scenes.
         for (int i = 0; i < BulkScene.TITLE_WORDS; i++) {
             int offset = BulkScene.TITLE_OFFSET + i * 4;
             if (offset + 4 > a.length || offset + 4 > b.length) {
@@ -98,7 +99,7 @@ public final class Ls9BulkDecoder {
                 long va = a[offset] & 0xFFL;
                 long vb = b[offset] & 0xFFL;
                 if (va != vb) {
-                    consumer.accept(0x0195, 0, 0, vb);
+                    consumer.accept(Ls9BulkEntry.FLAG_ELEMENT, 0, 0, vb);
                 }
             }
         }

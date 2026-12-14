@@ -17,15 +17,35 @@ public final class Ls9Elements {
     /** Current-scene comment words (indices 0..7). */
     public static final int SCENE_COMMENT = 0x0001;
     /**
-     * Scene title words (indices 0..3). The title lives in the scene bulk
-     * header at 0x00; StageMix's {@code SceneTitleParameter} and its
-     * {@code DecodeCurSceneData} decoder expose the dense element 403
-     * ({@code 0x0193}), which is {@code 03 13} on the wire and therefore
-     * {@code 0x0313} in this library's printed address form.
+     * Scene title words (indices 0..3) as stored in the scene/library header.
+     *
+     * <p>This is wire element {@code 0x024B}: LS9 Editor's scene descriptor
+     * places the title at dense element 331 and publishes it through
+     * {@code encode_element} as {@code 0x024B}; StageMix's scene element id
+     * {@code 0x193} maps through its descriptor table to dense {@code 0x14B},
+     * which is the same element. No StageMix descriptor record produces the
+     * byte pair {@code 03 13}, so the earlier {@code 0x0313} value was an
+     * address the console does not use (see the parity gap report, G01).
+     *
+     * <p>The console acceptance of a {@code LibAtrbt} write at this element is
+     * still hardware-unverified; firmware 1.35 reads its bulk image
+     * authoritatively.
      */
-    public static final int SCENE_TITLE = 0x0313;
-    /** Current scene number as carried by the scene image (not populated on 1.35). */
-    public static final int SCENE_NUMBER = 0x0315;
+    public static final int SCENE_TITLE = 0x024B;
+    /**
+     * Scene version word in the scene header (element {@code 0x024C}).
+     * The library exposes the title and flag; this constant documents the
+     * remaining header element.
+     */
+    public static final int SCENE_VERSION = 0x024C;
+    /**
+     * Scene header flag byte (element {@code 0x024D}). The byte at image
+     * offset {@code 0x12} is {@code 0} in every stored and current image on
+     * firmware 1.35, so it is not a live current-scene number; it is published
+     * under this element by StageMix's incoming element table and by LS9
+     * Editor's descriptor.
+     */
+    public static final int SCENE_NUMBER = 0x024D;
 
     // Setup
     public static final int SETUP_NETWORK = 0x0228;

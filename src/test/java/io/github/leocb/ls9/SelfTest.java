@@ -44,6 +44,7 @@ public final class SelfTest {
 
     public static void main(String[] args) throws Exception {
         testSysexVectors();
+        testAllChannelAddressing();
         testBulkDump();
         testMeters();
         testNames();
@@ -60,6 +61,17 @@ public final class SelfTest {
         testLiveReplyToConsolePoll();
         testProbeLiveAndReset();
         testProbeLiveTimeout();
+        testSceneTitleAttribute();
+        testLibraryReadMax();
+        testRestoreVerification();
+        testUnknownCategory();
+        testAllMeterResend();
+        testAllChannelFanOut();
+        testMeterConnectionReuse();
+        testIdleWatchdog();
+        testIdleWatchdogNoFalsePositive();
+        testIdleWatchdogSuspend();
+        testSendParameterFamilies();
         System.out.println("OK: " + checks + " checks passed");
     }
 
@@ -111,25 +123,33 @@ public final class SelfTest {
         eq("F0 43 30 3E 12 00 4C 69 62 45 78 69 73 74 53 43 45 4E 45 5F 5F 5F 00 0A F7",
                 Ls9Sysex.hex(Ls9Sysex.libraryExistsRequest(0, Ls9Sysex.MODULE_SCENE, 10)),
                 "library exists request");
+        eq("F0 43 30 3E 12 00 4C 69 62 52 64 4D 61 78 53 43 45 4E 45 5F 5F 5F 00 0A F7",
+                Ls9Sysex.hex(Ls9Sysex.libraryReadMaxRequest(0, Ls9Sysex.MODULE_SCENE, 10)),
+                "library read-max request");
         eq("F0 43 10 3E 12 00 43 68 6C 50 69 72 43 70 50 41 49 52 4F 4E 43 50 00 00 00 01 F7",
                 Ls9Sysex.hex(Ls9Sysex.channelPair(0, Ls9Sysex.PAIR_ON_COPY, 0, 1)), "channel pair");
         eq("F0 43 10 3E 12 00 4D 6F 64 46 78 54 72 67 46 52 5A 50 4C 41 59 5F 00 01 F7",
                 Ls9Sysex.hex(Ls9Sysex.moduleTrigger(0, "FRZPLAY_", 0, true)), "module trigger");
 
         // Scene attributes use the elements of the scene bulk header: title
-        // word 0..3, comment 0x0001 (indices 0..7). The title's dense element
-        // 403 (0x0193) is 03 13 on the wire, i.e. 0x0313 here. This matches
-        // StageMix storeSceneName:/storeSceneComment: and the current-data
-        // header mapping in BulkScene.
-        eq(0x0313, Ls9Elements.SCENE_TITLE, "scene title element");
+        // words 0..3 at wire element 0x024B, comment 0x0001 (indices 0..7),
+        // flag 0x024D and version 0x024C. The older 0x0313/0x0315 values were
+        // StageMix key ids, not console addresses (parity gap G01).
+        eq(0x024B, Ls9Elements.SCENE_TITLE, "scene title element");
+        eq(0x024C, Ls9Elements.SCENE_VERSION, "scene version element");
+        eq(0x024D, Ls9Elements.SCENE_NUMBER, "scene flag element");
         eq(0x0001, Ls9Elements.SCENE_COMMENT, "scene comment element");
-        Ls9SysexMessage titleAttribute = Ls9Sysex.parse(Ls9Sysex.libraryAttribute(
+        byte[] titleWrite = Ls9Sysex.libraryAttribute(
                 0, Ls9Sysex.MODULE_SCENE, 12,
                 ParameterAddress.of(Ls9Elements.SCENE_TITLE, 1, 0),
-                Ls9Sysex.packName4("Name")));
+                Ls9Sysex.packName4("Name"));
+        eq("F0 43 10 3E 12 00 4C 69 62 41 74 72 62 74 53 43 45 4E 45 5F 5F 5F "
+                        + "00 0C 02 4B 00 01 00 00 00 4E 61 6D 65 F7",
+                Ls9Sysex.hex(titleWrite), "scene title LibAtrbt element bytes");
+        Ls9SysexMessage titleAttribute = Ls9Sysex.parse(titleWrite);
         check(titleAttribute != null, "parse scene title attribute");
         eq(12, titleAttribute.number(), "scene title library number");
-        eq(0x0313, titleAttribute.address().element(), "scene title attribute element");
+        eq(0x024B, titleAttribute.address().element(), "scene title attribute element");
         eq(1, titleAttribute.address().index(), "scene title attribute index");
         eq(0, titleAttribute.address().channel(), "scene title attribute channel");
         Ls9SysexMessage commentAttribute = Ls9Sysex.parse(Ls9Sysex.libraryAttribute(
@@ -148,7 +168,7 @@ public final class SelfTest {
                 ParameterAddress.of(Ls9Elements.SCENE_TITLE, 2, 0)));
         check(titleRequest != null, "parse scene title attribute request");
         eq(12, titleRequest.number(), "scene title request number");
-        eq(0x0313, titleRequest.address().element(), "scene title request element");
+        eq(0x024B, titleRequest.address().element(), "scene title request element");
         eq(2, titleRequest.address().index(), "scene title request index");
         check(titleRequest.value() == null, "scene title request has no value");
 
@@ -168,6 +188,63 @@ public final class SelfTest {
 
         // 14-bit values split into 7-bit groups, big-endian.
         eq(823L, Ls9Sysex.decode7(Ls9Sysex.encode7(823, 5), 0, 5), "7-bit round trip");
+    }
+
+    private static void testAllChannelAddressing() {
+        // The IPA serialises its all-channels sentinel as base-128 7F 7F. The
+        // printed-pair convention used everywhere else is unchanged, so 3F 7F
+        // stays the printed address 0x3F7F.
+        eq("7F 7F", Ls9Sysex.hex(Ls9Sysex.encodeAddressPart(ParameterAddress.ALL_CHANNELS)),
+                "all-channels address encode");
+        eq(ParameterAddress.ALL_CHANNELS,
+                Ls9Sysex.decodeAddressPart(new byte[]{0x7F, 0x7F}, 0),
+                "all-channels address decode");
+        eq(0x015E, Ls9Sysex.decodeAddressPart(new byte[]{0x01, 0x5E}, 0),
+                "printed pair decode unchanged");
+        eq("02 4B", Ls9Sysex.hex(Ls9Sysex.encodeAddressPart(0x024B)),
+                "scene title printed pair encode");
+        eq("3F 7F", Ls9Sysex.hex(Ls9Sysex.encodeAddressPart(0x3F7F)),
+                "printed pair 0x3F7F is not a broadcast");
+        eq(0x3F7F, Ls9Sysex.decodeAddressPart(new byte[]{0x3F, 0x7F}, 0),
+                "printed pair 0x3F7F decode");
+
+        // G18: a numeric field 512 is the printed pair 0x0400 and the wire
+        // bytes 04 00; passing plain 512 is rejected instead of being sent as
+        // 02 00 (which the console would read as 256).
+        ParameterAddress numeric = ParameterAddress.ofNumeric(0x0033, 0, 512);
+        eq(0x0400, numeric.channel(), "numeric 512 -> printed pair");
+        eq("04 00", Ls9Sysex.hex(Ls9Sysex.encodeAddressPart(numeric.channel())),
+                "numeric 512 wire bytes");
+        expectIae(() -> ParameterAddress.of(0x0033, 0, 0x80),
+                "numeric 0x80 is not a printed pair");
+        expectIae(() -> ParameterAddress.of(0x0033, 0, 0x01C8),
+                "numeric 0x1C8 is not a printed pair");
+        expectIae(() -> Ls9Sysex.encodeAddressPart(0x0080),
+                "raw numeric field 0x80 is rejected by the encoder");
+        eq(ParameterAddress.ALL_CHANNELS,
+                ParameterAddress.ofNumeric(0x0033, 0, ParameterAddress.ALL_CHANNELS).channel(),
+                "numeric all-channels stays the sentinel");
+        eq(512, ((ParameterAddress.ofNumeric(0x0033, 0, 512).channel() >> 8) << 7)
+                | (ParameterAddress.ofNumeric(0x0033, 0, 512).channel() & 0x7F),
+                "printed pair decodes back to numeric 512");
+
+        byte[] broadcast = Ls9Sysex.parameterChange(0,
+                ParameterAddress.of(0x0033, 0, ParameterAddress.ALL_CHANNELS), 823);
+        eq("F0 43 10 3E 12 01 00 33 00 00 7F 7F 00 00 00 06 37 F7",
+                Ls9Sysex.hex(broadcast), "all-channels parameter change");
+        Ls9SysexMessage parsed = Ls9Sysex.parse(broadcast);
+        check(parsed != null && parsed.isParameterChange(), "parse all-channels change");
+        eq(ParameterAddress.ALL_CHANNELS, parsed.address().channel(),
+                "all-channels round-trip");
+
+        // G01b: a console scene-title change decodes at the real element.
+        Ls9SysexMessage titleChange = Ls9Sysex.parse(Ls9Sysex.parameterChange(0,
+                ParameterAddress.of(Ls9Elements.SCENE_TITLE, 2, 0),
+                Ls9Sysex.packName4("ABCD")));
+        check(titleChange != null && titleChange.isParameterChange(), "parse scene title change");
+        eq(0x024B, titleChange.address().element(), "scene title change element");
+        eq(2, titleChange.address().index(), "scene title change index");
+        eq(Ls9Sysex.packName4("ABCD"), titleChange.value(), "scene title change value");
     }
 
     private static void testBulkDump() {
@@ -283,8 +360,8 @@ public final class SelfTest {
         eq(0x42, scene.sceneByte(), "scene byte");
         eq(7, scene.number(), "scene number");
         eq(le32(image, 0x00), scene.headerParameters().get(
-                io.github.leocb.ls9.sysex.ParameterAddress.of(0x0193, 0, 0)),
-                "scene header parameter 0x193/0");
+                io.github.leocb.ls9.sysex.ParameterAddress.of(0x024B, 0, 0)),
+                "scene header parameter 0x24B/0");
         eq(20L, scene.headerParameters().get(
                 io.github.leocb.ls9.sysex.ParameterAddress.of(0x0002, 0, 5)),
                 "scene header parameter date seconds");
@@ -365,8 +442,8 @@ public final class SelfTest {
                 "mix control 0x54/3");
         eq((long) (short) ((data[0x3536] & 0xFF) << 8 | (data[0x3537] & 0xFF)),
                 decoded.getOrDefault(0x7f, 9, 0, -1), "GEQ band 9");
-        eq((long) (data[0x12] & 0xFF), decoded.getOrDefault(0x195, 0, 0, -1),
-                "scene number 0x195");
+        eq((long) (data[0x12] & 0xFF), decoded.getOrDefault(0x024D, 0, 0, -1),
+                "scene flag 0x24D");
         eq(be32(data, 0x38), decoded.getOrDefault(0x0001, 0, 0, -1),
                 "scene comment word 0");
         eq((long) (data[0x58] & 0xFF), decoded.getOrDefault(0x0002, 0, 0, -1),
@@ -434,7 +511,7 @@ public final class SelfTest {
         eq(77L, libraryData.getOrDefault(0x2C, 1, 0, -1), "library byte field");
         eq(0x1234L, libraryData.getOrDefault(0x2D, 1, 0, -1), "library word field");
         eq(0x0123L, libraryData.getOrDefault(0x2F, 2, 0, -1), "library word field 2");
-        eq(be32(lib, 0), libraryData.getOrDefault(0x193, 0, 0, -1),
+        eq(be32(lib, 0), libraryData.getOrDefault(0x024B, 0, 0, -1),
                 "library title word 0");
 
         // GEQ library (160 bytes, variant 0): element 0x7F, signed 16-bit gains.
@@ -600,6 +677,22 @@ public final class SelfTest {
         byte[] request = MeterCodec.request(0, MeterGroup.INPUT, MeterGroup.POINT_PRE_FADER, 0, 8);
         eq("F0 43 30 3E 12 21 00 06 00 00 08 F7",
                 Ls9Sysex.hex(request), "input meter request");
+        eq("F0 43 30 3E 12 21 7E 00 00 00 00 F7",
+                Ls9Sysex.hex(MeterCodec.allCategories(0)), "all-categories meter request");
+        // The firmware clamps a channel count larger than the group's nch.
+        eq("F0 43 30 3E 12 21 0F 7F 00 00 04 F7",
+                Ls9Sysex.hex(MeterCodec.request(0, MeterGroup.EFFECT,
+                        MeterGroup.POINT_ALL, 0, 0x7F)),
+                "effect all-points request clamps count to nch");
+        expectIae(() -> MeterCodec.request(0, MeterGroup.MONITOR, 1, 0, 1),
+                "monitor has one point");
+        expectIae(() -> MeterCodec.request(0, MeterGroup.INPUT, 0, 0, 0),
+                "zero channel count is dropped by the console");
+        expectIae(() -> MeterCodec.request(0, 0x12, 0, 0, 1),
+                "unknown meter group is dropped by the console");
+        expectIae(() -> MeterCodec.request(0, MeterGroup.ALL_CATEGORIES, 1, 0, 0),
+                "all-categories takes no narrowing selectors");
+
         byte[] stop = MeterCodec.stop(0);
         eq("F0 43 30 3E 12 21 7F 00 00 00 00 F7",
                 Ls9Sysex.hex(stop), "stop meters");
@@ -610,6 +703,84 @@ public final class SelfTest {
         eq(0x10, frame.valueAt(0), "meter value 0");
         eq(0x30, frame.valueAt(2), "meter value 2");
         eq(MeterGroup.INPUT, frame.group(), "meter group");
+
+        // G06: expand one synthetic all-categories frame from the firmware
+        // group table. Every group below 0x10 contributes npt x nch values,
+        // followed by five summary meters.
+        byte[] allPayload = allCategoriesPayload();
+        eq(MeterCodec.allCategoriesValueCount(), allPayload.length,
+                "synthetic all-categories length");
+        byte[] allFrameBytes = new byte[10 + allPayload.length];
+        System.arraycopy(new byte[]{(byte) 0xF0, 0x43, 0x10, 0x3E, 0x12, 0x21,
+                0x7E, 0x00, 0x00}, 0, allFrameBytes, 0, 9);
+        System.arraycopy(allPayload, 0, allFrameBytes, 9, allPayload.length);
+        allFrameBytes[allFrameBytes.length - 1] = (byte) 0xF7;
+        MeterFrame allFrame = MeterCodec.parse(allFrameBytes);
+        check(allFrame != null, "all-categories frame parse");
+        java.util.List<MeterFrame> expanded = MeterCodec.parseAllCategories(allFrame);
+        eq(107, expanded.size(), "all-categories expands to 107 group/point frames");
+        eq(MeterGroup.INPUT.ul(), expanded.get(0).ul(), "all frame starts with input");
+        eq((long) MeterGroup.INPUT.points(), expanded.stream()
+                .filter(f -> f.ul() == MeterGroup.INPUT.ul()).count(),
+                "input point frames");
+        eq(MeterGroup.EFFECT.ul(), expanded.get(100).ul(), "all frame reaches effect");
+        eq(MeterGroup.SUMMARY.ul(), expanded.get(expanded.size() - 1).ul(),
+                "all frame ends with summary");
+
+        // G21: both rack groups can be requested with every point at once.
+        byte[] rackValues = new byte[MeterGroup.RACK.points() * MeterGroup.RACK.channels()];
+        for (int i = 0; i < rackValues.length; i++) {
+            rackValues[i] = (byte) (i & 0x7F);
+        }
+        MeterFrame rackFrame = new MeterFrame(MeterGroup.RACK.ul(), MeterGroup.POINT_ALL,
+                0, rackValues, new byte[0]);
+        java.util.List<MeterFrame> rackPoints = MeterCodec.splitPoints(rackFrame);
+        eq(MeterGroup.RACK.points(), rackPoints.size(), "rack all-points split");
+        eq(MeterGroup.RACK.channels(), rackPoints.get(0).count(), "rack point width");
+        eq(0x10, rackPoints.get(2).valueAt(0), "rack point 2 slot 0");
+        eq(0x1F, rackPoints.get(3).valueAt(7), "rack point 3 slot 7");
+
+        byte[] effectValues = new byte[MeterGroup.EFFECT.points() * MeterGroup.EFFECT.channels()];
+        for (int i = 0; i < effectValues.length; i++) {
+            effectValues[i] = (byte) ((i + 5) & 0x7F);
+        }
+        MeterFrame effectFrame = new MeterFrame(MeterGroup.EFFECT.ul(), MeterGroup.POINT_ALL,
+                0, effectValues, new byte[0]);
+        java.util.List<MeterFrame> effectPoints = MeterCodec.splitPoints(effectFrame);
+        eq(MeterGroup.EFFECT.points(), effectPoints.size(), "effect all-points split");
+        eq(MeterGroup.EFFECT.channels(), effectPoints.get(0).count(), "effect point width");
+        eq(5, effectPoints.get(0).valueAt(0), "effect point 0 slot 0");
+        eq(0x44, effectPoints.get(15).valueAt(3), "effect point 15 slot 3");
+    }
+
+    private static byte[] allCategoriesPayload() {
+        int length = MeterCodec.allCategoriesValueCount();
+        byte[] out = new byte[length];
+        int at = 0;
+        for (MeterGroup group : MeterGroup.values()) {
+            if (group.ul() >= MeterGroup.SUMMARY.ul()) {
+                break;
+            }
+            for (int point = 0; point < group.points(); point++) {
+                for (int channel = 0; channel < group.channels(); channel++) {
+                    out[at++] = (byte) ((group.ul() * 7 + point * 3 + channel) & 0x7F);
+                }
+            }
+        }
+        for (int point = 0; point < MeterGroup.SUMMARY.points(); point++) {
+            out[at++] = (byte) (0x70 + point);
+        }
+        return out;
+    }
+
+    private static void expectIae(Runnable action, String what) {
+        checks++;
+        try {
+            action.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError(what + ": expected IllegalArgumentException");
     }
 
     private static void testNames() {
@@ -823,13 +994,21 @@ public final class SelfTest {
                     byte[] request = readPacket(in);
                     eq(0x16, request[4] & 0xFF, "reverse request command");
                     try (Socket reply = new Socket("127.0.0.1", listenPort)) {
+                        reply.setSoTimeout(1500);
                         OutputStream replyOut = reply.getOutputStream();
                         replyOut.write(EtherMidiPacket.sysex(0, 0, new byte[]{
                                 (byte) 0xF0, 0x43, 0x10, 0x3E, 0x12, 0x01, 0x00, 0x33,
                                 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x37,
                                 (byte) 0xF7}));
                         replyOut.flush();
-                        Thread.sleep(200);
+                        long sentAt = System.nanoTime();
+                        // One non-meter packet must be handled and the reverse
+                        // connection closed immediately, not parked until the
+                        // idle timeout.
+                        int eof = reply.getInputStream().read();
+                        long elapsedMs = (System.nanoTime() - sentAt) / 1_000_000L;
+                        eq(-1, eof, "parameter reply connection closed");
+                        check(elapsedMs < 700, "parameter reply closed promptly: " + elapsedMs + " ms");
                     }
                     try {
                         readPacket(in);
@@ -1110,6 +1289,653 @@ public final class SelfTest {
         }
     }
 
+    /**
+     * G01: a fake console accepts the four LibAtrbt title writes at element
+     * 0x024B and answers a subsequent LibAtrbt request with the stored word.
+     */
+    private static void testSceneTitleAttribute() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+
+                    String[] parts = new String[4];
+                    for (int i = 0; i < 4; i++) {
+                        byte[] packet = readPacket(in);
+                        Ls9SysexMessage message = Ls9Sysex.parse(
+                                EtherMidiPacket.decode(packet).payload());
+                        check(message != null && message.isFunctionCall(),
+                                "scene title write is a function call");
+                        eq(Ls9Sysex.FN_LIBRARY_ATTRIBUTE, message.function(),
+                                "scene title write function");
+                        eq(Ls9Sysex.MODULE_SCENE, message.module(), "scene title write module");
+                        eq(12, message.number(), "scene title write scene number");
+                        eq(Ls9Elements.SCENE_TITLE, message.address().element(),
+                                "scene title write element");
+                        parts[message.address().index()] = Ls9Sysex.unpackName4(message.value());
+                    }
+                    eq("My Scene        ", String.join("", parts),
+                            "fake console stored scene title");
+
+                    byte[] request = readPacket(in);
+                    Ls9SysexMessage asked = Ls9Sysex.parse(
+                            EtherMidiPacket.decode(request).payload());
+                    check(asked != null && asked.isFunctionCall(), "scene title request parsed");
+                    eq(Ls9Elements.SCENE_TITLE, asked.address().element(),
+                            "scene title request element");
+                    out.write(EtherMidiPacket.sysex(0, 1, Ls9Sysex.libraryAttribute(
+                            0, Ls9Sysex.MODULE_SCENE, 12, asked.address(),
+                            Ls9Sysex.packName4(parts[asked.address().index()]))));
+                    out.flush();
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-scene-title");
+            thread.start();
+
+            try (Ls9Console console = Ls9Console.builder()
+                    .host("127.0.0.1")
+                    .tcpPort(server.getLocalPort())
+                    .timeoutMs(2000)
+                    .idleTimeoutMs(0)
+                    .reverseListen(false)
+                    .open()) {
+                console.library().setSceneTitle(12, "My Scene");
+                eq("cene", console.library().getAttribute(Ls9Sysex.MODULE_SCENE, 12,
+                        Ls9Elements.SCENE_TITLE, 1, 0), "scene title attribute round trip");
+            }
+
+            thread.join(3000);
+            if (failure.get() != null) {
+                throw new AssertionError("fake scene-title console failed", failure.get());
+            }
+        }
+    }
+
+    /** G16: LibRdMax encoder plus a fake-console 14-bit maximum reply. */
+    private static void testLibraryReadMax() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+
+                    byte[] request = readPacket(in);
+                    Ls9SysexMessage asked = Ls9Sysex.parse(
+                            EtherMidiPacket.decode(request).payload());
+                    check(asked != null && asked.isFunctionCall(), "LibRdMax request parsed");
+                    eq(Ls9Sysex.FN_LIBRARY_READ_MAX, asked.function(), "LibRdMax function");
+                    eq(Ls9Sysex.MODULE_SCENE, asked.module(), "LibRdMax module");
+                    eq(10, asked.number(), "LibRdMax requested number");
+                    out.write(EtherMidiPacket.sysex(0, 1, Ls9Sysex.functionCall(0,
+                            Ls9Sysex.FN_LIBRARY_READ_MAX, asked.module(),
+                            Ls9Sysex.encode14(299))));
+                    out.flush();
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-lib-rdmax");
+            thread.start();
+
+            try (Ls9Console console = Ls9Console.builder()
+                    .host("127.0.0.1")
+                    .tcpPort(server.getLocalPort())
+                    .timeoutMs(2000)
+                    .idleTimeoutMs(0)
+                    .reverseListen(false)
+                    .open()) {
+                eq(299, console.library().max(Ls9Sysex.MODULE_SCENE, 10),
+                        "LibRdMax maximum round trip");
+            }
+            thread.join(3000);
+            if (failure.get() != null) {
+                throw new AssertionError("fake LibRdMax console failed", failure.get());
+            }
+        }
+    }
+
+    /**
+     * G05: a restore is only successful after every block reads back byte for
+     * byte. One corrupted block stops the upload and is named; a good restore
+     * verifies every block and keeps current data last.
+     */
+    private static void testRestoreVerification() throws Exception {
+        restoreScenario(false);
+        restoreScenario(true);
+    }
+
+    private static void restoreScenario(boolean corruptScene) throws Exception {
+        BulkDump setup = BulkDumpCodec.parse(BulkDumpCodec.encode(0,
+                BulkDumpCodec.MIXER_SETUP, 512, new byte[]{1, 2, 3, 4, 5, 6, 7, 8}));
+        BulkDump scene = BulkDumpCodec.parse(BulkDumpCodec.encode(0,
+                BulkDumpCodec.SCENE, 7, new byte[]{8, 7, 6, 5, 4, 3, 2, 1}));
+        BulkDump current = BulkDumpCodec.parse(BulkDumpCodec.encode(0,
+                BulkDumpCodec.SCENE, BulkDumpCodec.SCENE_CURRENT,
+                new byte[]{9, 9, 8, 8, 7, 7, 6, 6}));
+        Ls9Snapshot snapshot = new Ls9Snapshot();
+        snapshot.setup().put(BulkDumpCodec.MIXER_SETUP, setup);
+        snapshot.addScene(scene);
+        snapshot.setCurrentData(current);
+
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            AtomicReference<java.util.List<String>> receivedOrder = new AtomicReference<>();
+            java.util.concurrent.atomic.AtomicInteger readBacks =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            Thread thread = new Thread(() -> {
+                java.util.Map<String, BulkDump> received = new java.util.LinkedHashMap<>();
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+                    while (true) {
+                        byte[] packet = readPacket(in);
+                        byte[] payload = EtherMidiPacket.decode(packet).payload();
+                        BulkDump dump = BulkDumpCodec.parse(payload);
+                        if (dump != null) {
+                            received.put(keyOf(dump), dump);
+                            continue;
+                        }
+                        if (payload.length >= 16 && (payload[2] & 0xF0) == 0x20) {
+                            String module = new String(payload, 5, 8,
+                                    java.nio.charset.StandardCharsets.US_ASCII);
+                            int number = ((payload[13] & 0x7F) << 7)
+                                    | (payload[14] & 0x7F);
+                            BulkDump stored = received.get(module + "#" + number);
+                            if (stored == null) {
+                                failure.set(new AssertionError("read-back before block: "
+                                        + module.trim() + " #" + number));
+                                return;
+                            }
+                            readBacks.incrementAndGet();
+                            byte[] data = stored.data();
+                            if (corruptScene && number == 7
+                                    && Ls9Sysex.MODULE_SCENE.equals(module)) {
+                                data[0] ^= 0x01;
+                            }
+                            out.write(EtherMidiPacket.sysex(0, 1,
+                                    BulkDumpCodec.encode(0, module, number, data)));
+                            out.flush();
+                        }
+                    }
+                } catch (IOException ignored) {
+                    // client closed after the upload
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+                receivedOrder.set(new java.util.ArrayList<>(received.keySet()));
+            }, "fake-restore");
+            thread.start();
+
+            Throwable uploadFailure = null;
+            try (Ls9Console console = Ls9Console.builder()
+                    .host("127.0.0.1")
+                    .tcpPort(server.getLocalPort())
+                    .timeoutMs(2000)
+                    .idleTimeoutMs(0)
+                    .reverseListen(false)
+                    .open()) {
+                if (corruptScene) {
+                    try {
+                        console.sync().upload(snapshot, 0);
+                        throw new AssertionError("corrupted restore must fail");
+                    } catch (Ls9BlockException e) {
+                        eq(Ls9Sysex.MODULE_SCENE, e.module(), "failed restore names scene module");
+                        eq(7, e.number(), "failed restore names scene number");
+                        check(!e.isTimeout(), "corruption is a mismatch, not a timeout");
+                        check(e.getMessage().contains("SCENE") && e.getMessage().contains("#7"),
+                                "failure message names the block");
+                    }
+                } else {
+                    console.sync().upload(snapshot, 0);
+                }
+            } catch (Throwable t) {
+                uploadFailure = t;
+            }
+            thread.join(3000);
+            if (failure.get() != null) {
+                throw new AssertionError("fake restore console failed", failure.get());
+            }
+            if (uploadFailure != null) {
+                if (uploadFailure instanceof Exception e) {
+                    throw e;
+                }
+                throw new AssertionError(uploadFailure);
+            }
+            java.util.List<String> order = receivedOrder.get();
+            check(order != null, "restore fake console recorded blocks");
+            if (!corruptScene) {
+                eq(3, order.size(), "good restore sent every block");
+                eq("MIXERSET#512", order.get(0), "setup block first");
+                eq("SCENE___#7", order.get(1), "scene block second");
+                eq("SCENE___#512", order.get(2), "current data last");
+                eq(3, readBacks.get(), "every block verified by read-back");
+            } else {
+                eq(2, order.size(), "corrupt restore stops at the bad block");
+                eq(2, readBacks.get(), "corrupt block was verified before stopping");
+            }
+        }
+    }
+
+    private static String keyOf(BulkDump dump) {
+        return dump.module() + "#" + dump.number();
+    }
+
+    /** G11: an unknown inbound category is counted, does not throw or break the session. */
+    private static void testUnknownCategory() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+                    out.write(EtherMidiPacket.sysex(0, 1, new byte[]{
+                            (byte) 0xF0, 0x43, 0x10, 0x3E, 0x12, 0x7F, 0x01, (byte) 0xF7}));
+                    out.flush();
+                    byte[] request = readPacket(in);
+                    Ls9SysexMessage asked = Ls9Sysex.parse(
+                            EtherMidiPacket.decode(request).payload());
+                    check(asked != null && asked.isParameterRequest(), "session survives unknown category");
+                    out.write(EtherMidiPacket.sysex(0, 1, Ls9Sysex.parameterChange(0,
+                            ParameterAddress.of(0x0033, 0, 0), 823)));
+                    out.flush();
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-unknown-category");
+            thread.start();
+
+            try (Ls9Console console = Ls9Console.builder()
+                    .host("127.0.0.1")
+                    .tcpPort(server.getLocalPort())
+                    .timeoutMs(2000)
+                    .idleTimeoutMs(0)
+                    .reverseListen(false)
+                    .open()) {
+                check(await(() -> console.unhandledCategoryCount(0x7F) >= 1, 2000),
+                        "unknown category is counted");
+                eq(823L, console.get(ParameterAddress.of(0x0033, 0, 0)),
+                        "session still answers after an unknown category");
+            }
+            thread.join(3000);
+            if (failure.get() != null) {
+                throw new AssertionError("fake unknown-category console failed", failure.get());
+            }
+        }
+    }
+
+    /** G06: UL=0x7E is one-shot, so every refresh sends the request again. */
+    private static void testAllMeterResend() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+                    for (int i = 0; i < 2; i++) {
+                        byte[] request = readPacket(in);
+                        eq("F0 43 30 3E 12 21 7E 00 00 00 00 F7",
+                                Ls9Sysex.hex(EtherMidiPacket.decode(request).payload()),
+                                "all-categories re-send " + i);
+                    }
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-all-meters");
+            thread.start();
+
+            try (Ls9Console console = Ls9Console.builder()
+                    .host("127.0.0.1")
+                    .tcpPort(server.getLocalPort())
+                    .timeoutMs(2000)
+                    .idleTimeoutMs(0)
+                    .reverseListen(false)
+                    .open()) {
+                console.requestAllMeters();
+                console.requestAllMeters();
+            }
+            thread.join(3000);
+            if (failure.get() != null) {
+                throw new AssertionError("fake all-meters console failed", failure.get());
+            }
+        }
+    }
+
+    /** G08: one all-channels broadcast is fanned out to every published channel. */
+    private static void testAllChannelFanOut() throws Exception {
+        java.util.List<Integer> channels = new java.util.concurrent.CopyOnWriteArrayList<>();
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+                    // Wait until the client has installed its listener and
+                    // sent a request, so the broadcast cannot race startup.
+                    readPacket(in);
+                    out.write(EtherMidiPacket.sysex(0, 1, Ls9Sysex.parameterChange(0,
+                            ParameterAddress.of(0x0031, 0, ParameterAddress.ALL_CHANNELS), 1)));
+                    out.flush();
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-all-channel");
+            thread.start();
+
+            Ls9Listener listener = new Ls9Listener() {
+                @Override
+                public void onParameterChange(Ls9ParameterEvent event) {
+                    if (event.address().element() == 0x0031 && event.address().index() == 0) {
+                        channels.add(event.address().channel());
+                    }
+                }
+            };
+            try (Ls9Console console = Ls9Console.builder()
+                    .host("127.0.0.1")
+                    .tcpPort(server.getLocalPort())
+                    .timeoutMs(2000)
+                    .idleTimeoutMs(0)
+                    .reverseListen(false)
+                    .open()) {
+                console.addListener(listener);
+                console.sendSysex(Ls9Sysex.parameterRequest(0,
+                        ParameterAddress.of(0x0031, 0, 0)));
+                check(await(() -> channels.size() >= 72, 2000),
+                        "broadcast fanned out to 72 input channels, got " + channels.size());
+                for (int channel = 0; channel < 72; channel++) {
+                    check(channels.contains(channel), "broadcast channel " + channel);
+                }
+                eq(1L, console.lastValue(ParameterAddress.of(0x0031, 0, 17)).orElse(-1L),
+                        "fanned-out value cached per channel");
+            }
+            thread.join(3000);
+            if (failure.get() != null) {
+                throw new AssertionError("fake all-channel console failed", failure.get());
+            }
+        }
+    }
+
+    /**
+     * G03: meter frames reuse one reverse connection until it idles. The
+     * console also gets a parameter reply on its own connection, which must
+     * still be closed immediately (covered by testReverseReplyConnection).
+     */
+    private static void testMeterConnectionReuse() throws Exception {
+        int listenPort;
+        try (ServerSocket probe = new ServerSocket(0)) {
+            listenPort = probe.getLocalPort();
+        }
+        java.util.concurrent.atomic.AtomicInteger meters =
+                new java.util.concurrent.atomic.AtomicInteger();
+        try (ServerSocket control = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = control.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+
+                    byte[] request = readPacket(in);
+                    eq(0x16, request[4] & 0xFF, "meter request command");
+                    try (Socket reply = new Socket("127.0.0.1", listenPort)) {
+                        reply.setSoTimeout(2000);
+                        OutputStream replyOut = reply.getOutputStream();
+                        long lastFrameAt = System.nanoTime();
+                        for (int i = 0; i < 3; i++) {
+                            replyOut.write(EtherMidiPacket.sysex(0, 1, new byte[]{
+                                    (byte) 0xF0, 0x43, 0x10, 0x3E, 0x12, 0x21,
+                                    0x00, 0x06, 0x00, 0x10, 0x20, 0x30, 0x40,
+                                    (byte) 0xF7}));
+                            replyOut.flush();
+                            lastFrameAt = System.nanoTime();
+                            Thread.sleep(50);
+                        }
+                        int eof = reply.getInputStream().read();
+                        long idleMs = (System.nanoTime() - lastFrameAt) / 1_000_000L;
+                        eq(-1, eof, "meter connection closed at EOF");
+                        check(idleMs >= 250 && idleMs < 1800,
+                                "meter connection closed after the idle timeout: " + idleMs + " ms");
+                    }
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-meter-stream");
+            thread.start();
+
+            Ls9Listener listener = new Ls9Listener() {
+                @Override
+                public void onMeter(MeterFrame frame) {
+                    meters.incrementAndGet();
+                }
+            };
+            try (Ls9Console console = Ls9Console.builder()
+                    .host("127.0.0.1")
+                    .tcpPort(control.getLocalPort())
+                    .timeoutMs(2000)
+                    .meterIdleTimeoutMs(400)
+                    .reverseListen(true)
+                    .listenPort(listenPort)
+                    .open()) {
+                console.addListener(listener);
+                console.subscribeMeters(MeterGroup.INPUT, MeterGroup.POINT_PRE_FADER, 0, 8);
+                check(await(() -> meters.get() >= 3, 2000),
+                        "three meter frames arrived on one connection, got " + meters.get());
+                eq(3, meters.get(), "meter callback count");
+                thread.join(3000);
+            }
+            if (failure.get() != null) {
+                throw new AssertionError("fake meter-stream console failed", failure.get());
+            }
+        }
+    }
+
+    /** G04: a silent link fires the close callback within the idle timeout. */
+    private static void testIdleWatchdog() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+                    // Go silent without closing: only the watchdog can notice.
+                    Thread.sleep(1500);
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-silent-console");
+            thread.start();
+
+            EtherMidiTransport transport = new EtherMidiTransport("127.0.0.1",
+                    server.getLocalPort()).connectTimeoutMs(2000).idleTimeoutMs(300)
+                    .reverseListen(false);
+            java.util.concurrent.atomic.AtomicInteger closes =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            transport.setOnClose(closes::incrementAndGet);
+            transport.open();
+            check(await(() -> closes.get() == 1, 2000),
+                    "silent session closed within the idle timeout");
+            check(!transport.isOpen(), "silent transport reports closed");
+            check(!transport.isLive(), "silent transport reports not live");
+            transport.close();
+            thread.join(3000);
+            eq(1, closes.get(), "close callback fired exactly once");
+            if (failure.get() != null) {
+                throw new AssertionError("fake silent console failed", failure.get());
+            }
+        }
+    }
+
+    /** G04: continuous traffic must not trip the watchdog. */
+    private static void testIdleWatchdogNoFalsePositive() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+                    for (int i = 0; i < 8; i++) {
+                        out.write(EtherMidiPacket.sysex(0, 1, Ls9Sysex.parameterChange(0,
+                                ParameterAddress.of(0x0033, 0, 0), 823)));
+                        out.flush();
+                        Thread.sleep(100);
+                    }
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-busy-console");
+            thread.start();
+
+            EtherMidiTransport transport = new EtherMidiTransport("127.0.0.1",
+                    server.getLocalPort()).connectTimeoutMs(2000).idleTimeoutMs(400)
+                    .reverseListen(false);
+            java.util.concurrent.atomic.AtomicInteger closes =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            transport.setOnClose(closes::incrementAndGet);
+            transport.open();
+            Thread.sleep(1000);
+            eq(0, closes.get(), "busy session is not closed by the watchdog");
+            check(transport.isOpen(), "busy transport still open");
+            transport.close();
+            thread.join(3000);
+            if (failure.get() != null) {
+                throw new AssertionError("fake busy console failed", failure.get());
+            }
+        }
+    }
+
+    /** G04/X05: the idle watchdog can be suspended while the client pauses. */
+    private static void testIdleWatchdogSuspend() throws Exception {
+        try (ServerSocket server = new ServerSocket(0)) {
+            AtomicReference<Throwable> failure = new AtomicReference<>();
+            Thread thread = new Thread(() -> {
+                try (Socket s = server.accept()) {
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    OutputStream out = s.getOutputStream();
+                    byte[] open = readPacket(in);
+                    out.write(openAck(open, 0));
+                    out.flush();
+                    // Stay silent; only the watchdog can end this session.
+                    Thread.sleep(2500);
+                    try {
+                        readPacket(in);
+                    } catch (IOException ignored) {
+                        // expected close after resume
+                    }
+                } catch (Throwable t) {
+                    failure.set(t);
+                }
+            }, "fake-suspended-console");
+            thread.start();
+
+            EtherMidiTransport transport = new EtherMidiTransport("127.0.0.1",
+                    server.getLocalPort()).connectTimeoutMs(2000).idleTimeoutMs(300)
+                    .reverseListen(false);
+            java.util.concurrent.atomic.AtomicInteger closes =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            transport.setOnClose(closes::incrementAndGet);
+            transport.open();
+            transport.suspendIdleWatchdog();
+            check(transport.isIdleWatchdogSuspended(), "watchdog reports suspended");
+            Thread.sleep(900);
+            eq(0, closes.get(), "suspended watchdog does not close an idle session");
+            check(transport.isOpen(), "transport stays open while suspended");
+            long resumeAt = System.currentTimeMillis();
+            transport.resumeIdleWatchdog();
+            check(!transport.isIdleWatchdogSuspended(), "watchdog reports resumed");
+            check(await(() -> closes.get() == 1, 2000),
+                    "resumed watchdog closes after its fresh grace window");
+            check(System.currentTimeMillis() - resumeAt >= 250,
+                    "resume grants a grace window instead of expiring immediately");
+            check(!transport.isOpen(), "suspended-then-resumed transport reports closed");
+            transport.close();
+            thread.join(3000);
+            eq(1, closes.get(), "close callback fired exactly once across suspend/resume");
+            if (failure.get() != null) {
+                throw new AssertionError("fake suspended console failed", failure.get());
+            }
+        }
+    }
+
+    private static boolean await(java.util.function.BooleanSupplier condition, long timeoutMs)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            if (condition.getAsBoolean()) {
+                return true;
+            }
+            Thread.sleep(10);
+        }
+        return condition.getAsBoolean();
+    }
+
     private static byte[] readPacket(DataInputStream in) throws IOException {
         byte[] head = new byte[4];
         in.readFully(head);
@@ -1118,6 +1944,49 @@ public final class SelfTest {
         System.arraycopy(head, 0, packet, 0, 4);
         in.readFully(packet, 4, length - 4);
         return packet;
+    }
+
+    /**
+     * The published send families that the app surface depends on. The scene
+     * layout is the only source of truth for which element/index/channel a
+     * real console carries; a missing field here means the app would write an
+     * address the console never stores.
+     */
+    private static void testSendParameterFamilies() {
+        Ls9BulkLayout.Layout layout = Ls9BulkLayout.get()
+                .find(Ls9BulkLayout.AreaKind.LIBRARY, 0, 0)
+                .orElseThrow(() -> new IllegalStateException("missing scene layout"));
+        java.util.Map<Integer, java.util.Set<Integer>> byElement = new java.util.TreeMap<>();
+        java.util.Map<Integer, java.util.Set<Integer>> channels = new java.util.TreeMap<>();
+        for (Ls9BulkLayout.Field field : layout.parameters()) {
+            byElement.computeIfAbsent(field.element(), k -> new java.util.TreeSet<>()).add(field.index());
+            channels.computeIfAbsent(field.element(), k -> new java.util.TreeSet<>()).add(field.channel());
+        }
+        java.util.Set<Integer> stereoToMatrix = java.util.Set.of(0, 1, 2);
+        check(channels.getOrDefault(0x0057, java.util.Set.of()).equals(range(0, 15)),
+                "kMixToStereo is channel 0..15 in the scene image");
+        check(byElement.getOrDefault(0x0057, java.util.Set.of()).equals(java.util.Set.of(0, 1, 2)),
+                "kMixToStereo carries on/pre/pan at indices 0..2");
+        check(channels.getOrDefault(0x0058, java.util.Set.of()).equals(range(0, 15)),
+                "kMixToMono is channel 0..15 in the scene image");
+        check(byElement.getOrDefault(0x0058, java.util.Set.of()).equals(java.util.Set.of(0)),
+                "kMixToMono carries only index 0 (on)");
+        check(channels.getOrDefault(0x0074, java.util.Set.of()).equals(stereoToMatrix),
+                "kStereoToMatrix is channel 0..2 (ST L, ST R, MONO)");
+        check(byElement.getOrDefault(0x0074, java.util.Set.of()).equals(range(0, 26)),
+                "kStereoToMatrix carries loc/fixed/follow plus 8 matrix on/pos/level triples");
+        check(channels.getOrDefault(0x0075, java.util.Set.of()).equals(stereoToMatrix),
+                "kStereoToMatrixPan is channel 0..2");
+        check(byElement.getOrDefault(0x0075, java.util.Set.of()).equals(range(0, 3)),
+                "kStereoToMatrixPan carries four bus pairs at indices 0..3");
+    }
+
+    private static java.util.Set<Integer> range(int first, int last) {
+        java.util.Set<Integer> out = new java.util.TreeSet<>();
+        for (int i = first; i <= last; i++) {
+            out.add(i);
+        }
+        return out;
     }
 
     private static void eq(Object expected, Object actual, String what) {

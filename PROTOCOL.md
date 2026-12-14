@@ -175,8 +175,11 @@ header[12..15]= modeBitmap | 0x20000000
 
 Then it sends 16 bytes and reads a 16-byte reply. It requires `reply[4] ==
 0x21`. The LS9 acknowledges a mode bitmap with bit 0 set and replies `0x22`
-when the bitmap is 0. StageMix's `AuthorizationRequestPacket` initialises
-`0x20000003` (bits 0 and 1), so the library uses 3. StageMix's
+when the bitmap is 0. StageMix's `AuthorizationRequestPacket` initialises the
+word to `0x20000003` (bit 29 plus mode bits 0 and 1). The library keeps the
+mode portion as `3` and `EtherMidiPacket.openRequest` ORs `0x20000000`, so the
+wire value is also `0x20000003`; documenting only "3" would understate the
+frame. StageMix's
 `PortStateMachine` reads `reply[6]` and `reply[7]` and uses them as the
 session port/rx for the auth request and every later packet. The library does
 the same. It stores the big-endian 32-bit value from `reply[12..15]` as the
@@ -231,6 +234,16 @@ return (high ^ low) & 0xFFFF
 
 This is implemented in `transport/YemAuth.java`.
 
+The IPA's own routine (`FUN_1003e05f0`) initialises with `0xFFFFFFFF`,
+feeds the high/low seed and the same six MAC bytes, then the 26 copyright
+bytes plus a NUL terminator, and folds the result with `& 0xFFFF`. The
+Network-MIDI driver's folded variant above reads one byte fewer and folds
+with `last`/`table`; the two are algebraically identical, so both return the
+same 16-bit value for every input (for example seed `0x4299` and MAC
+`00:1A:2B:3C:4D:5E` give `0xF31B`). Do not "correct" `YemAuth` toward a
+literal re-implementation of the IPA byte sequence: that would compute the
+same checksum by a longer route.
+
 ### 1.8 Close and reset
 
 `YEMDevice::disconnect` at `0x0b738` sends a 16-byte `0x30` packet with
@@ -260,17 +273,29 @@ connects **back** to the client's TCP port **12300**. Parameter-change and
 bulk replies use one EtherMIDI packet per connection: the client must close
 that reverse connection after reading the packet, and the console opens a
 fresh one for the next packet. LEVEL METER responses (SysEx category `0x21`)
-reuse one connection for many frames; the client reads until the console
-closes it or the connection idles. The Network-MIDI driver listens on 12300
-for these connections, and so does the library
+reuse one connection for many frames; the client keeps reading that connection
+until the console closes it or it has been idle for `meterIdleTimeoutMs`
+(1500 ms by default), then closes it. Any non-meter packet on a meter
+connection is handled and closes the connection immediately. The Network-MIDI
+driver listens on 12300 for these connections, and so does the library
 (`EtherMidiTransport.reverseListen`, enabled by default). Port 12300 therefore
 has to be free before connecting; another LS9 client holding it will prevent
 replies.
 
-Firmware 1.35 makes this mandatory: if the client leaves a reply connection
-open after the packet, a multi-packet bulk dump stalls after a few packets and
-the console can halt with `enet_ComCmd.c` on its LCD. Closing each connection
-immediately makes a 17 KB scene block complete in well under a second.
+Firmware 1.35 makes the one-packet rule mandatory for non-meter replies: if
+the client leaves a reply connection open after the packet, a multi-packet
+bulk dump stalls after a few packets and the console can halt with
+`enet_ComCmd.c` on its LCD. Closing each connection immediately makes a 17 KB
+scene block complete in well under a second. Meter frames are the documented
+exception and reuse their connection.
+
+**Session liveness watchdog.** StageMix declares the session dead after 5 s
+without any received frame (`ModelController::TickleWatchdog`). The library
+implements the same idle watchdog in `EtherMidiTransport`
+(`idleTimeoutMs`, default 5000, 0 disables). On expiry it marks the session
+not live, closes the socket so the reader unblocks, and fires the close
+callback once; the app's JS reconnect loop then rebuilds the session. The
+watchdog sends no traffic of its own.
 
 **Do not send `0x50` liveness polls.** The console does not answer them and
 closes the EtherMIDI session instead (measured: parameter reads work, then one
@@ -366,13 +391,32 @@ F7
 but uses sub-status `3n` and has no value bytes.
 
 The element, index and channel fields are the two bytes as printed in
-`ParamChangeList_LS9.xls`; each byte is 7-bit and the pair is **not** a
-base-128 encoding of a 14-bit number. The input-channel cue is printed
-`01 5E` (element 222) and is therefore `0x015E` in `ParameterAddress`, and the
-out-port attenuator is printed `02 08` (element 264) and is `0x0208`. Elements
-below `0x80` (fader `0x0033`, GEQ `0x007F`) look like their plain value. The
-scene title is the exception inherited from the bulk image: dense 403 is
-`03 13` on the wire and `0x0313` here.
+`ParamChangeList_LS9.xls`. `ParameterAddress.of(...)` takes that **printed-pair**
+form: `0x015E` for the input-channel cue (`01 5E`, element 222) and `0x0208`
+for the out-port attenuator (`02 08`, element 264). A printed pair keeps bit 7
+clear; its wire bytes are the base-128 encoding of the numeric field, so for
+any field below `0x4000` the two forms describe the same bytes. A caller with a
+plain numeric field uses `ParameterAddress.ofNumeric(...)`: numeric 512 is
+printed `0x0400` and sent as `04 00`, while passing plain `512` to
+`ParameterAddress.of` would send `02 00` and be read by the console as 256.
+`ParameterAddress` rejects a raw field whose bit 7 is set instead of silently
+mis-encoding it. The one exception is StageMix's all-channels sentinel
+`0x3FFF`, which is serialised as base-128 `7F 7F`;
+`ParameterAddress.ALL_CHANNELS` carries that value, `ofNumeric` maps it through
+unchanged and `decodeAddressPart` also maps `7F 7F` to it. A printed pair such
+as `3F 7F` is not a broadcast.
+
+The scene title and flag follow the same convention as LS9 Editor's scene
+descriptor: element `02 4B` (`0x024B`) for the four title words and `02 4D`
+(`0x024D`) for the header flag. The earlier `03 13` value came from treating
+StageMix's internal key id as a dense element number; it never appears in
+StageMix's descriptor table.
+
+An inbound channel field of `7F 7F` is an all-channels broadcast. `Ls9Console`
+fans it out to every channel the published parameter definition declares
+(`max_ch`), so listeners and the last-value cache always see per-address
+events. If the element has no published definition the broadcast address is
+delivered unchanged rather than dropped.
 
 Example (from Yamaha's documentation and user reports): INPUT 56 fader to 0 dB:
 
@@ -410,6 +454,7 @@ Scene/library functions from the manual:
 | `LibAtrbt` | library attribute/title |
 | `LibCpy__` / `LibPst__` / `LibClr__` / `LibCut__` / `LibIns__` / `LibEdtUd` | library edit |
 | `LibExist` | exist-library range |
+| `LibRdMax` | highest memory number of a module (no probing) |
 | `ColUnStr` | collection store |
 | `ModFxTrg` | module/effect trigger |
 | `ChlPirCp` (function) / `PAIRONCP` / `PAIRONRS` / `PAIROFF_` (modules) | channel pair operations |
@@ -423,6 +468,14 @@ index (printed hi/lo pair)
 channel (printed hi/lo pair)
 value (five 7-bit bytes)
 ```
+
+`LibRdMax` takes `module + requested number (14-bit)` and answers with the
+module's highest entry as one 14-bit field; it does not echo the requested
+number. The older note "function table entry 14 is `LibRdMax`" is wrong for
+this image: row 14 of the table at `0x0C4DF99C` is `ChlPirCp`. The request
+dispatcher at `0x0C16271C` accepts ids `0x0C`/`0x1E`/`0x20` for
+`LibAtrbt`/`LibExist`/`LibRdMax`, and the `LibRdMax` row is `0x20` with handler
+`0x0C1643BA`. The wire function name is what matters.
 
 A `LibAtrbt` request uses sub-status `3n` and carries only number, element,
 index and channel. `LibExist` requests use sub-status `3n` with module and
@@ -507,19 +560,32 @@ the same payload layout. LS9 Editor also uses `INEQ____`, `OUTEQ___` and
 
 | Offset | Size | Meaning | Parameter address |
 |---|---|---|---|
-| `0x00` | 16 | scene title, four four-character words | element `0x0193`, indices 0..3 |
-| `0x12` | 1 | undocumented scene byte | element `0x0195`, index 0 |
+| `0x00` | 16 | scene title, four four-character words | element `0x024B`, indices 0..3 |
+| `0x10` | 2 | version | element `0x024C`, index 0 |
+| `0x12` | 1 | header flag | element `0x024D`, index 0 |
 | `0x38` | 32 | comment, eight four-character words | element `0x0001`, indices 0..7 |
 | `0x58` | 6 | year, month, day, hour, minute, second | element `0x0002`, channels 0..5 |
 
-The byte at `0x12` is mapped to element `0x0195` by StageMix's
-`SceneNumberParameter`. **Hardware check (firmware 1.35): this byte is 0 in
-every stored scene image and in the current-data image, and a PARAMETER
-REQUEST for `0x0195/0/0` answers a constant 1 — it is not the current scene
-number.** There is no live current-scene number: `0x0157/0` is
+The title/version/flag elements are the ones LS9 Editor's scene descriptor
+publishes (`TITLE_ELEMENT = 331`, `VERSION_ELEMENT = 332`,
+`FLAG_ELEMENT = 333` in dense form, encoded as `0x024B`/`0x024C`/`0x024D`),
+and StageMix's incoming element table indexes `0x24B` and `0x24D`. The earlier
+`0x0193`/`0x0195` labels were StageMix's internal key ids, not console
+addresses; §1.13 records the measurement that was taken at those wrong
+elements.
+
+The byte at `0x12` is `0` in every stored scene image and in the current-data
+image on firmware 1.35, so it is not a live current-scene number. The
+`0x024D` parameter request measurement recorded in the previous version of
+this document was taken at the wrong address (`0x0195`), so the "constant 1"
+result says nothing about the real flag element and must not be treated as
+evidence either way. **Acceptance of `0x024B`/`0x024D` writes and reads on
+hardware is still unverified.** Until it is measured, treat the bulk header as
+authoritative for title/comment/timestamp. There is no published live
+current-scene number: `0x0157/0` is
 `kSetupDIOCascadeIO/kDIOCascadeInOn`, an on/off bit (measured: reads 1 after
 recalling scene 2 and scene 123). Track the number of a recall the client
-started itself; use the bulk header for title/comment/timestamp only.
+started itself.
 
 The title is the 16-character scene name; the comment is the longer text shown
 in LS9 Editor. Both are four-character words, matching the `kComment1..8`
@@ -686,6 +752,27 @@ Conclusion: the LS9 bulk packet coding in this library is equivalent to the
 console implementation for framing, header positions, checksum, packing and
 sequencing.
 
+#### Restore has no acknowledgement — verify by read-back
+
+The console **never acknowledges a received bulk block**. The `0x0n` receive
+path validates the length, 14-bit count, checksum and module name, abandons an
+out-of-order block and posts an internal event; it sends no reply at all.
+Sending a block is therefore not evidence that it landed.
+
+`Ls9Console.sendBulkDumpVerified` sends one block, re-requests the same
+module/number and compares the logical image (length and bytes, hence the
+checksum). `Ls9Sync.upload` does this for every block in setup → scenes →
+libraries → current-data-last order with a short inter-block pause, and stops
+on the first timeout or mismatch with a typed `Ls9BlockException` that names
+the module and number. `Ls9Session.backupImport` uses the same verified path;
+it never reports "Restore complete" before every block has verified. A setup
+module that legitimately does not answer is a failed/unverified block, not a
+silent success.
+
+Current data last remains a client ordering convention, not a firmware rule:
+the console applies packets to their module store in arrival order, but the app
+keeps it last so the live mix reflects the restored scene.
+
 ### 2.2 Level meters
 
 Request (sub-status `3n`, data category `21`):
@@ -700,27 +787,66 @@ Response:
 F0 43 1n 3E 12 21  UL LU LL  data...  F7
 ```
 
-`UL` selects the group (0 = input, 1 = mix, 2 = matrix, 3 = stereo, 4 = monitor,
-5 = cue, 6 = oscillator, 7 = talkback, 8 = HA in, 9 = MS in), `LU` selects the
-measurement point, `LL` is the first channel. `UL = 0x7F` stops all meter
-transmission. `MeterCodec` and `MeterFrame` implement this.
+`UL` selects the group, `LU` selects the measurement point, `LL` is the
+first channel. The console validates the request against its own group table
+(firmware 1.350, `0x0C4DFF34`) and **silently drops** anything invalid; there
+is no error reply. `MeterCodec` therefore rejects an unknown group, a point
+outside `npt`, a first channel outside `nch` and a zero count before sending,
+and clamps a count larger than the remaining channels.
 
-Measured against an LS9-32:
+| UL | group | channels `nch` | points `npt` | valid `LU` |
+|---:|---|---:|---:|---|
+| `0x00` | input | 72 | 9 | 0..8, `0x7F` |
+| `0x01` | mix | 16 | 6 | 0..5, `0x7F` |
+| `0x02` | matrix | 8 | 6 | 0..5, `0x7F` |
+| `0x03` | stereo | 3 | 6 | 0..5, `0x7F` |
+| `0x04` | monitor | 3 | 1 | 0 only |
+| `0x05` | cue | 2 | 1 | 0 only |
+| `0x06` | oscillator | 2 | 1 | 0 only |
+| `0x07` | talkback | 1 | 1 | 0 only |
+| `0x08` | HA in | 72 | 1 | 0 only |
+| `0x09` | MS / ST in | 72 | 1 | 0 only |
+| `0x0A` | unproven | 2 | 16 | 0..15 |
+| `0x0B` | unproven | 2 | 16 | 0..15 |
+| `0x0C` | unproven | 1 | 16 | 0..15 |
+| `0x0D` | unproven | 2 | 1 | 0 only |
+| `0x0E` | rack | 8 | 4 | 0..3, `0x7F` |
+| `0x0F` | effect gain reduction | 4 | 16 | 0..15, `0x7F` |
+| `0x10` | summary tail of `0x7E` | 1 | 5 | 0..4 |
+| `0x7E` | all categories (one-shot) | – | – | 0 |
+| `0x7F` | stop **every** subscription | – | – | – |
+
+Semantics measured against an LS9-32:
 
 * Each group streams ten frames a second (100 ms apart), regardless of the
-  requested channel count. A subscription yields exactly 100 frames and then
-  the console stops; the client must re-send the request every few seconds to
-  keep the stream alive. StageMix does this with its `ModelController::
-  MeterRqTimer`; `Ls9Session` re-sends every two seconds.
-* Meter frames compete for a shared budget of about forty reverse
-  connections a second. One to four active groups each get the full ten
-  frames; six groups drop to roughly six frames a second each. Subscribe only
-  the groups whose meters are on screen, and do not expect more than ten
-  frames a second from a group.
-* StageMix also requests categories `0x0E` and `0x0F` for the rack meters.
-  `0x0E` with `LU = 0x7F` returns four bytes per rack slot and `0x0F` returns
-  eight gain-reduction bytes per slot; the LS9 ignores the `0x13`, `0x16`,
-  `0x17`, `0x18` and `0x1D` categories present in the shared StageMix build.
+  requested channel count. A subscription stops after **ten seconds** without
+  a re-submission; at 10 frames/s that looks like a 100-frame cap, but it is an
+  idle timeout, not a frame counter (`now - last_request >= 10000 ms` at
+  `0x0C166F5E`). Re-sending the same request only refreshes its timestamp.
+  StageMix does this with `ModelController::MeterRqTimer`; `Ls9Session` renews
+  the subscriptions well inside ten seconds.
+* **`UL = 0x7F` stops all meter transmission for the session**, not one group.
+  There is no per-group stop.
+* **`UL = 0x7E` is valid and returns one frame with every group below `0x10`,
+  every point and every channel, followed by five summary meters** (1145 value
+  bytes on an LS9). It is a one-shot selector: the console consumes the record
+  after sending that frame, so send it again for every refresh.
+  `MeterCodec.allCategories()` / `Ls9Console.requestAllMeters()` expose it.
+  The app UI keeps per-screen group subscriptions because a 1.1 KB frame at
+  frame rate is more expensive than the few groups a screen draws.
+* Meter frames arrive on a reused reverse connection, so one TCP connection
+  can carry many frames. The console still shares one output cadence across
+  the active groups.
+* Rack meters: one request per group with `LU = 0x7F` returns every point in a
+  single frame: `0x0E` = 8 slots x 4 points, `0x0F` = 4 slots x 16 points.
+  The old per-point `0x0E` requests and the count-12 `0x0F` request were legal
+  but wasteful; the latter only ever saw point 0. The LS9 ignores the `0x13`,
+  `0x16`, `0x17`, `0x18` and `0x1D` categories present in the shared StageMix
+  build because they are absent from the firmware table.
+* Point numbers form one index space per group and are validated only against
+  `npt`; the firmware contains no point-name table. A point number from one
+  group must not be copied onto another group. The app keeps its input and
+  output point maps in one place (`METER_POINTS` in `app.js`).
 
 ### 2.3 MIDI channel messages and MMC
 
@@ -782,7 +908,9 @@ Useful elements:
 | `0x011B` / `0x011C` / `0x011D` | 0/1 | MIX / MATRIX / STEREO names |
 | `0x0021` | 0 | mute master (DCA 1..8) |
 | `0x0001` | 0..7 | scene comment, 4 chars each |
-| `0x0193` | 0..3 | scene title words (scene bulk header) |
+| `0x024B` | 0..3 | scene title words (scene bulk header) |
+| `0x024C` | 0 | scene header version |
+| `0x024D` | 0 | scene header flag |
 | `0x0124` | 0, channel 0..48 | setup preference bits (channel is the bit number) |
 | `0x0163` | 0 | key-in cue, channel = input channel |
 | `0x0164` | 0 | effect cue, channel = effect processor |
@@ -852,14 +980,15 @@ remaining limits are explicit scope choices rather than open protocol issues.
    produces `EtherMidiException.isAttachRejected()` and the app shows
    "Authentication failed. Check the console MAC address."
 4. **Connection direction.** The library connects outbound to 12300 and listens
-   on 12300 for the console's one-packet reverse reply connections. General
+   on 12300 for the console's reverse reply connections (one packet each for
+   parameter and bulk replies, reused for meter frames). General
    server mode (accepting control from another client) is intentionally out of
    scope.
 5. **Bulk-block packing.** Every current-data, scene and library block is
    transferred losslessly, checksummed and 7-bit decoded. `Ls9BulkDecoder`
    expands the complete image through LS9 Editor's descriptor tables, and
-   `BulkScene` exposes the scene header (title `0x0193`, comment `0x0001`,
-   timestamp `0x0002`, flag byte `0x0195`). There is no remaining
+   `BulkScene` exposes the scene header (title `0x024B`, comment `0x0001`,
+   timestamp `0x0002`, flag byte `0x024D`). There is no remaining
    field-level editing gap for the published parameter surface.
 6. **`.yse` files.** Yamaha's proprietary project file format is not
    implemented by design; `Ls9SnapshotIO` provides a portable lossless snapshot
@@ -891,7 +1020,7 @@ remaining limits are explicit scope choices rather than open protocol issues.
   checked.
 * A fake LS9 TCP server performs both the unauthenticated and authenticated
   handshakes, receives a fader change, answers a parameter request, serves a
-  bulk dump and verifies the exchange (`./test.sh`, 647 checks).
+  bulk dump and verifies the exchange (`./test.sh`, 860 checks).
 * The CRC is implemented from the driver's instruction sequence and checked
   against the same routine in the test server; this is self-consistent rather
   than independently validated on hardware.
@@ -934,11 +1063,22 @@ client should not read them directly.
 |---|---|---|---|
 | `0x0114` input name | 0 | first 4 chars | always `1` (`\0\0\0\1`) |
 | `0x0114` input name | 1 | next 4 chars | **no reply** (times out) |
-| `0x0193` scene title | 0..3 | title words | `0` for all four |
-| `0x0195` scene flag | 0 | current scene | constant `1` |
+| `0x0193` scene title | 0..3 | title words | `0` for all four — **measured at the wrong element**, see below |
+| `0x0195` scene flag | 0 | header flag | constant `1` — **measured at the wrong element**, see below |
+
+**The scene rows above were measured at `01 13` (`0x0193`) and `01 95`
+(`0x0195`), not at the elements StageMix and LS9 Editor actually use.** Those
+are `02 4B` (`0x024B`) for the title words and `02 4D` (`0x024D`) for the
+header flag (element `02 4C`/`0x024C` is the version). Neither
+`ParamChangeList_LS9.xls` nor StageMix produces an `03 13` element, so the old
+"no live title" conclusion is not supported by the measurement it cites. The
+corrected addresses are now in `Ls9Elements.SCENE_TITLE`/`SCENE_NUMBER` and in
+the bulk header mapping. **Whether firmware 1.35 accepts a `LibAtrbt` title
+write at `0x024B`, and what `0x024D` answers, still needs one hardware
+measurement; no result has been invented here.**
 
 The authoritative source for names, titles and comments is the bulk image
-(`0x0114`, `0x011E`..`0x0122` for module names, `0x0193` for the title,
+(`0x0114`, `0x011E`..`0x0122` for module names, `0x024B` for the title,
 `0x0001` for the comment). `Ls9Console.currentData()` adds a 1.5 s cache
 so a batch of name lookups costs one 17 KB transfer, and
 `Ls9InputChannel.name()`, `Ls9OutputChannel.name()`,

@@ -114,8 +114,9 @@ public final class Ls9Library {
 
     /**
      * Sets a scene title (max 16 characters) through four attribute calls.
-     * Scene titles use {@link Ls9Elements#SCENE_TITLE}, the wire form of the
-     * scene bulk header element; the comment uses {@code 0x0001} indices 0..7.
+     * Scene titles use {@link Ls9Elements#SCENE_TITLE} ({@code 0x024B},
+     * indices 0..3), the scene header title element; the comment uses
+     * {@code 0x0001} indices 0..7.
      */
     public void setSceneTitle(int sceneNumber, String title) throws IOException {
         String text = title == null ? "" : title;
@@ -215,5 +216,31 @@ public final class Ls9Library {
         int top = ((p[3] & 0x7F) << 7) | (p[4] & 0x7F);
         int end = ((p[5] & 0x7F) << 7) | (p[6] & 0x7F);
         return new Ls9LibraryRange((p[0] & 0x7F) != 0, requested, top, end);
+    }
+
+    /**
+     * Reads a module's highest entry through {@code LibRdMax} without probing
+     * it one number at a time. The firmware reply carries the maximum as a
+     * 14-bit field and does not echo the requested number; the pending-request
+     * key therefore uses 0.
+     *
+     * @return the highest memory number the module supports
+     * @throws Ls9Exception if the console does not answer or answers without a value
+     */
+    public int max(String module, int number) throws IOException {
+        Ls9SysexMessage reply = console.requestFunction(
+                Ls9Sysex.libraryReadMaxRequest(console.deviceNumber(), module, number),
+                Ls9Sysex.FN_LIBRARY_READ_MAX, module, 0);
+        byte[] p = reply.payload();
+        if (p.length < 2) {
+            throw new Ls9Exception("LibRdMax reply for " + module.trim()
+                    + " has no 14-bit maximum (payload " + p.length + " bytes)");
+        }
+        return Ls9Sysex.decode14(p, 0);
+    }
+
+    /** Highest entry of a module, starting the query at 0. */
+    public int max(String module) throws IOException {
+        return max(module, 0);
     }
 }
