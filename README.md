@@ -396,11 +396,14 @@ ls9.subscribeMeters(MeterGroup.INPUT, MeterGroup.POINT_PRE_FADER, 0, 8);
 ls9.stopMeters();   // UL=0x7F: stops every subscription, not one group
 ```
 
-A subscription stops after ten seconds without a re-submission. `0x7E` is a
-one-shot all-categories frame; `requestAllMeters()` sends it and it has to be
-sent again for every refresh. The codec also expands it into normal per-group
-frames with the firmware group table. `MeterCodec` rejects invalid group/point/
-channel requests locally because the console drops them without a reply.
+A subscription stops after ten seconds without a re-submission, so renew it
+inside that window (StageMix's `MeterRqTimer` re-sends every 8 s). `0x7E` is
+the all-categories selector; on the network path it streams like any other
+subscription (the firmware's one-shot gate is only for port selector 0).
+`requestAllMeters()` sends it; the codec also expands every `0x7E` frame into
+normal per-group frames with the firmware group table. `MeterCodec` rejects
+invalid group/point/channel requests locally because the console drops them
+without a reply.
 
 ## MIDI and MMC
 

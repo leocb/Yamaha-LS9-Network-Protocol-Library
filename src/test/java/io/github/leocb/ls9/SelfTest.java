@@ -1868,7 +1868,7 @@ public final class SelfTest {
         }
     }
 
-    /** G06: UL=0x7E is one-shot, so every refresh sends the request again. */
+    /** G06: UL=0x7E is renewed by re-sending the request within the 10 s timeout. */
     private static void testAllMeterResend() throws Exception {
         try (ServerSocket server = new ServerSocket(0)) {
             AtomicReference<Throwable> failure = new AtomicReference<>();

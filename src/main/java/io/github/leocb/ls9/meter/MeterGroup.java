@@ -40,10 +40,10 @@ public enum MeterGroup {
     /** Summary/peak-hold pseudo-group used as the tail of the 0x7E frame. */
     SUMMARY(0x10, 1, 5, 0x00),
     /**
-     * All-categories one-shot selector. The console emits one frame containing
-     * every group below {@code 0x10}, every point and every channel, followed
-     * by five summary meters. The record is consumed after one frame, so the
-     * request has to be re-sent for every refresh.
+     * All-categories selector. Each frame contains every group below
+     * {@code 0x10}, every point and every channel, followed by five summary
+     * meters. The network path (port selector 4) streams this subscription at
+     * the normal per-group cadence; the 10 s idle timeout still applies.
      */
     ALL_CATEGORIES(0x7E, 0, 0, 0x00),
     /** Global stop sentinel: ends every meter subscription for the session. */

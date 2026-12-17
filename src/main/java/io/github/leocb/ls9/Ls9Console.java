@@ -508,9 +508,10 @@ public final class Ls9Console implements AutoCloseable {
     }
 
     /**
-     * Requests the {@code UL = 0x7E} all-categories frame once. The console
-     * consumes that subscription after one frame, so call this again for every
-     * refresh. Use the per-group subscriptions for continuous screen meters.
+     * Subscribes to the {@code UL = 0x7E} all-categories stream. The console
+     * streams every group, point and channel in one frame at its normal meter
+     * cadence; like any subscription it stops 10 s after the last request, so
+     * renew it within that window (StageMix re-sends every 8 s).
      */
     public void requestAllMeters() throws IOException {
         ensureOpen();

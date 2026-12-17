@@ -17,6 +17,7 @@ public final class MeterCodec {
      * and zero counts are rejected here because the console drops them without
      * a reply, which would leave the UI with frozen meters. A count larger than
      * the remaining channels is clamped exactly like the console does.
+     * {@code UL = 0x7E} takes LU=LL=count=0 and selects every group/point.
      */
     public static byte[] request(int device, int ul, int lu, int ll, int count) {
         if (ul < 0 || ul > 0x7F || lu < 0 || lu > 0x7F || ll < 0 || ll > 0x7F) {
@@ -77,9 +78,11 @@ public final class MeterCodec {
     }
 
     /**
-     * One-shot request for every group, every point and every channel below
-     * group {@code 0x10}, plus the five summary meters. The console consumes
-     * the subscription after one frame, so a refresh has to re-send this.
+     * Subscription for every group, every point and every channel below
+     * group {@code 0x10}, plus the five summary meters. On the network path
+     * (port selector 4) the console streams it like any other subscription;
+     * like every meter subscription it expires 10 s after the last request,
+     * so renew it within that window (StageMix re-sends every 8 s).
      */
     public static byte[] allCategories(int device) {
         return request(device, MeterGroup.ALL_CATEGORIES.ul(), 0, 0, 0);

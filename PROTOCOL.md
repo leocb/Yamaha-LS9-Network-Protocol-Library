@@ -813,36 +813,47 @@ and clamps a count larger than the remaining channels.
 | `0x0E` | rack | 8 | 4 | 0..3, `0x7F` |
 | `0x0F` | effect gain reduction | 4 | 16 | 0..15, `0x7F` |
 | `0x10` | summary tail of `0x7E` | 1 | 5 | 0..4 |
-| `0x7E` | all categories (one-shot) | – | – | 0 |
+| `0x7E` | all categories (streaming on network) | – | – | 0 |
 | `0x7F` | stop **every** subscription | – | – | – |
 
-Semantics measured against an LS9-32:
+Semantics measured against an LS9-32 and checked against firmware 1.350:
 
 * Each group streams ten frames a second (100 ms apart), regardless of the
   requested channel count. A subscription stops after **ten seconds** without
   a re-submission; at 10 frames/s that looks like a 100-frame cap, but it is an
   idle timeout, not a frame counter (`now - last_request >= 10000 ms` at
   `0x0C166F5E`). Re-sending the same request only refreshes its timestamp.
-  StageMix does this with `ModelController::MeterRqTimer`; `Ls9Session` renews
-  the subscriptions well inside ten seconds.
+  StageMix does this with `ModelController::MeterRqTimer` (a repeating 8 s
+  timer); renew the request within ten seconds.
 * **`UL = 0x7F` stops all meter transmission for the session**, not one group.
   There is no per-group stop.
-* **`UL = 0x7E` is valid and returns one frame with every group below `0x10`,
-  every point and every channel, followed by five summary meters** (1145 value
-  bytes on an LS9). It is a one-shot selector: the console consumes the record
-  after sending that frame, so send it again for every refresh.
-  `MeterCodec.allCategories()` / `Ls9Console.requestAllMeters()` expose it.
-  The app UI keeps per-screen group subscriptions because a 1.1 KB frame at
-  frame rate is more expensive than the few groups a screen draws.
+* **`UL = 0x7E` selects every group below `0x10`, every point and every
+  channel, followed by five summary meters** (1145 value bytes on an LS9).
+  Each frame carries the whole snapshot. On the network path this is a normal
+  streaming subscription, renewed every 8 s by StageMix's `MeterRqTimer`; the
+  firmware's `if (param_3 == 0 && UL == 0x7E) active = 0` one-shot gate in
+  `FUN_0C166E3C` applies only to port selector 0, while Ethernet sends use
+  port selector 4 (`FUN_0C11209E(4)` -> handle 5 -> `enet` transmit path).
+  `MeterCodec.allCategories()` / `Ls9Console.requestAllMeters()` expose it;
+  `MeterCodec.parseAllCategories` expands each frame into per-group,
+  per-point frames. StageMix's LS9 main-page meters and this Android app use
+  this single subscription for every meter screen.
 * Meter frames arrive on a reused reverse connection, so one TCP connection
   can carry many frames. The console still shares one output cadence across
   the active groups.
-* Rack meters: one request per group with `LU = 0x7F` returns every point in a
-  single frame: `0x0E` = 8 slots x 4 points, `0x0F` = 4 slots x 16 points.
+* Rack and effect meters are included in `0x7E` with all points:
+  `0x0E` = 8 slots x 4 points, `0x0F` = 4 slots x 16 points. For an explicit
+  per-group subscription, `LU = 0x7F` returns every point in a single frame.
   The old per-point `0x0E` requests and the count-12 `0x0F` request were legal
   but wasteful; the latter only ever saw point 0. The LS9 ignores the `0x13`,
   `0x16`, `0x17`, `0x18` and `0x1D` categories present in the shared StageMix
   build because they are absent from the firmware table.
+* StageMix displays channel meter values raw: `UISMChannel::setMeterPosL/R`
+  passes the received byte to `UIDualImageMeter2::setVal_L/R`, which redraws
+  immediately with no local attack, hold or fall; the console's frame already
+  contains the meter ballistics. The peak LED is `raw == 0x7F` switched
+  immediately (`UILED::setLedState:`), and there is no peak-hold line (the
+  `VUPeakView`/`VUPeakHoldView` classes belong to the RTA meter).
 * Point numbers form one index space per group and are validated only against
   `npt`; the firmware contains no point-name table. A point number from one
   group must not be copied onto another group. The app keeps its input and
