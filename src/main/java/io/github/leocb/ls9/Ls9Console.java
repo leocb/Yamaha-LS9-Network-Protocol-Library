@@ -693,6 +693,20 @@ public final class Ls9Console implements AutoCloseable {
         return new Ls9SceneControl(this);
     }
 
+    /**
+     * Effect processor 5..8 by zero-based rack 0..3.
+     *
+     * <pre>{@code
+     * ls9.effect(0).parameter("revTime").setPhysical(1.72);
+     * }</pre>
+     */
+    public io.github.leocb.ls9.value.Ls9Effect effect(int rack) {
+        if (rack < 0 || rack > 3) {
+            throw new IllegalArgumentException("effect rack must be 0..3 (processors 5..8): " + rack);
+        }
+        return new io.github.leocb.ls9.value.Ls9Effect(this, rack);
+    }
+
     /** Whole-console snapshot and library bulk transfer operations. */
     public io.github.leocb.ls9.bulk.BulkDumpTransfer bulk() {
         return new io.github.leocb.ls9.bulk.BulkDumpTransfer(this);

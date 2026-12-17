@@ -960,6 +960,34 @@ a slot) and two channels: channel 0 = SLOT1, channel 1 = SLOT2.
 `kPatchOutD2trSrc` (`0x0119`) has one index (0) and two channels (2TR L/R).
 The app and the outport screen use this addressing, not a flat 0..49 index.
 
+### 3.7 Effect and non-effect value scales
+
+The published parameter list gives raw min/max, not the meaning of the value.
+The library carries the audited mapping in three generated resources:
+
+| resource | content |
+|---|---|
+| `effect-parameters.csv` | 691 rows = 54 effect types x their StageMix plist parameters; `raw_min`/`raw_max`, step/offset, unit, decimals, table name, enum labels, source and confidence |
+| `effect-tables.csv` | 27 lookup tables referenced by those rows, including the 70-value REV-X time table (`raw 69 = 10.30 s`) |
+| `parameter-values.csv` | 366 non-effect rows: fader curve, pan/balance, attenuator, HA gain, PEQ/GEQ gain and EQ Q grids, dynamics, sends, out-port/monitor/cue delay, oscillator, monitor, scene fade |
+
+The effect address is always element `0x0100`, index = `pIndex`, channel = rack
+(processor number minus 5). `raw_min`/`raw_max` are the *app's corrected*
+ranges, cross-checked against the Owner's Manual; `ls9-parameters.csv` remains
+authoritative for non-effect base ranges. High-level
+`Ls9Parameter`/`Ls9EffectParameter` writes validate by default and throw
+`Ls9ValueOutOfRangeException`; `setRawUnchecked` is the explicit bypass, and the
+low-level `Ls9Console.set` is unchanged.
+
+Evidence and caveats are in `docs/VALUE-SPECS.md`. In particular, 13 effect
+rows (`COMP260/260S/276/276S` ratio, `FREEZE` recording delay and six
+`OPEN DECK` levels) have no dumpable IPA binding and no manual section: they are
+kept as the app had them with `confidence=unknown`, pending a live
+`min/maxParamValue`/`internalToString` trace. No physical LS9 was available for
+that trace. `node tools/check_effect_specs.js` compares the committed table with
+the app's effective `FX_EFFECT_SPEC` (or its committed fixture) and fails on
+drift.
+
 ## 4. Resolved behaviour and explicit scope
 
 The transport is fully mapped in §1.11. The items below were the remaining
@@ -1020,7 +1048,7 @@ remaining limits are explicit scope choices rather than open protocol issues.
   checked.
 * A fake LS9 TCP server performs both the unauthenticated and authenticated
   handshakes, receives a fader change, answers a parameter request, serves a
-  bulk dump and verifies the exchange (`./test.sh`, 860 checks).
+  bulk dump and verifies the exchange (`./test.sh`, 1001 checks).
 * The CRC is implemented from the driver's instruction sequence and checked
   against the same routine in the test server; this is self-consistent rather
   than independently validated on hardware.

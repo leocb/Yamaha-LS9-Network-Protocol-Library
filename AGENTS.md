@@ -12,7 +12,7 @@ wire formats, model IDs, addresses or checksums without cited evidence.
 ## Build and test
 
 ```bash
-./test.sh                 # 860 checks; fake LS9 over TCP
+./test.sh                 # 1001 checks; fake LS9 over TCP
 mvn -B package            # JAR + sources + javadoc
 ```
 
@@ -44,6 +44,11 @@ The library must stay usable on Android:
 - Generated parameter/fader/value/meter CSVs and `Ls9Parameters.java` are
   produced by `tools/generate_resources.py` and
   `tools/generate_java_parameters.py`; regenerate rather than hand-edit.
+- `effect-parameters.csv`, `effect-tables.csv` and `parameter-values.csv` are
+  produced by `tools/generate_value_specs.py` from `tools/fixtures/`. Do not
+  hand-edit them. `node tools/check_effect_specs.js` compares the effect table
+  with the app's effective `FX_EFFECT_SPEC` (or its committed fixture); refresh
+  both in the same change. See `docs/VALUE-SPECS.md`.
 - `src/main/resources/io/github/leocb/ls9/ls9-bulk-layouts.csv` is generated
   by `tools/generate_bulk_layouts.py` from LS9 Editor's private descriptor
   tables (`_gElementDesc`, `_gParamDesc`, `_gLibraryDesc`,

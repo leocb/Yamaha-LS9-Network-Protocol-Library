@@ -39,7 +39,7 @@ Requires JDK 17 or newer. No third-party runtime dependencies.
 
 ```bash
 ./build.sh
-./test.sh          # 860 protocol/parameter/meter checks, including a fake LS9 over TCP
+./test.sh          # 1001 protocol/parameter/meter checks, including a fake LS9 over TCP
 
 # compile and run the example
 javac --release 17 -cp out -d out \
@@ -78,7 +78,7 @@ Maven:
 <dependency>
   <groupId>com.github.leocb</groupId>
   <artifactId>Yamaha-LS9-Network-Protocol-Library</artifactId>
-  <version>v0.7.0</version>
+  <version>v0.8.0</version>
 </dependency>
 ```
 
@@ -90,11 +90,11 @@ Central release coordinates:
 <dependency>
   <groupId>io.github.leocb</groupId>
   <artifactId>ls9-java</artifactId>
-  <version>0.7.0</version>
+  <version>0.8.0</version>
 </dependency>
 ```
 
-Version `0.6.0` was the last published Maven Central release; `0.7.0` is the
+Version `0.6.0` was the last published Maven Central release; `0.8.0` is the
 version in this tree until the release workflow publishes it. Future releases
 are automated by
 [`.github/workflows/publish.yml`](.github/workflows/publish.yml) when a `v*`
@@ -178,11 +178,15 @@ traffic with the direct implementation.
 
 | Object | Methods |
 |---|---|
-| `Ls9Console` | `set`, `setSigned`, `get`, `sendSysex`, `sendShortMidi`, `addListener`, `input`, `stereoInput`, `mix`, `matrix`, `stereo`, `mono`, `scene`, `setMuteMaster`, `currentData` (cached bulk image), `isAlive` |
+| `Ls9Console` | `set`, `setSigned`, `get`, `sendSysex`, `sendShortMidi`, `addListener`, `input`, `stereoInput`, `mix`, `matrix`, `stereo`, `mono`, `effect`, `scene`, `setMuteMaster`, `currentData` (cached bulk image), `isAlive` |
 | `Ls9InputChannel` | `faderRaw/setFaderRaw`, `faderDb/setFaderDb`, `on/setOn`, `panRaw/setPanRaw`, `pan/setPan`, `mixSendRaw/setMixSendRaw`, `mixSendDb/setMixSendDb`, `mixSendOn/setMixSendOn`, `mixSendPre/setMixSendPre`, `mixSendPanRaw/setMixSendPanRaw`, `setMixSendPan`, `toStereo`, `toMono`, `phantom`, `haGainDb`, `attenuatorDb`, `name/setName` |
 | `Ls9OutputChannel` | `faderRaw/setFaderRaw`, `faderDb/setFaderDb`, `on/setOn`, `balanceRaw/setBalanceRaw`, `balance/setBalance`, `attenuatorDb`, `name/setName` |
 | `Ls9SceneControl` | `recall`, `store`, `store(scene, title)`, `setTitle`, `storeUndo`, `recallUndo`, `currentTitle`, `edit(scene, Ls9Edit)` |
-| `Ls9Parameter` | Any generated parameter: `get/set`, `getRaw/setRaw`, `display`, `setDisplay`, `min`, `max`, `defaultValue` |
+| `Ls9Parameter` | Any generated parameter: `get/set`, `getRaw/setRaw` (validated), `setRawUnchecked`, `getPhysical/setPhysical`, `display`, `setDisplay`, `validateRaw`, `minRaw/maxRaw`, `valueSpec`, `min`, `max`, `defaultValue` |
+| `Ls9Effect` | `type`, `typeName`, `parameter(key)`, `parameter(pIndex)`, `parameterForType`, `parameters`, `spec` |
+| `Ls9EffectParameter` | `getRaw/setRaw`, `setRawUnchecked`, `getPhysical/setPhysical`, `display`, `setDisplay`, `validateRaw`, `minRaw/maxRaw`, `unit`, `spec` |
+| `Ls9EffectParameterRegistry` | `get(effectType, key/pIndex)`, `find`, `forEffect`, `table`, `effectTypes`, `effectName`, `all` |
+| `Ls9ParameterValueRegistry` | `get(element, index[, variant])`, `find`, `variants`, `all` |
 | `Ls9Library` | `store`, `recall`, `unknownStore`, `unknownRecall`, undo, copy/paste/clear/cut/insert/editUndo, attributes, titles, `exists`, `max`, `edit`, `collectionStore`, `moduleTrigger`, `channelPair` |
 | `BulkDumpTransfer` | `currentData`, `scene`, `library`, `setup`, `downloadScenes`, `downloadLibrary`, `downloadSetup`, upload methods |
 | `BulkDumpAssembler` | Reassembles multi-packet bulk dumps |
@@ -236,7 +240,7 @@ official list, grouped by element. Each is bound to a console and channel as an
 // Generated lookup
 Ls9Parameter fader = ls9.parameter(Ls9Parameters.kInputFader.kFader, 4);
 fader.set(823);
-System.out.println(fader.getDisplay());       // "0.00dB"
+System.out.println(fader.getDisplay());       // "0.00 dB"
 
 // Any EQ/dynamics/patch/setup parameter works the same way
 Ls9Parameter eq = ls9.parameter("kInputEQ", "kGain", 4);
@@ -260,6 +264,49 @@ double db = ls9.input(1).faderDb();
 ```
 
 `raw 0` is `-Infinity`. Values are quantized to the console's 1024-step curve.
+
+### Effect parameters and physical values
+
+Effect parameters are not in Yamaha's main parameter list: each program has
+its own `pIndex` and scale. The library ships the audited mapping for all 54
+effect types (691 rows, 27 lookup tables) and validates high-level writes:
+
+```java
+Ls9Effect fx = ls9.effect(0);                    // effect processor 5 (rack 0..3)
+
+Ls9EffectParameter time = fx.parameter("revTime");
+time.setPhysical(1.72);                          // raw 47, display "1.72 s"
+time.setRawUnchecked(69);                        // explicit escape hatch
+
+EffectParameterSpec spec = Ls9EffectParameterRegistry.get().get(58, "revTime");
+System.out.println(spec.minRaw() + ".." + spec.maxRaw());  // 0..69
+```
+
+A value outside the published range throws `Ls9ValueOutOfRangeException`
+before anything is transmitted:
+
+```java
+try {
+    fx.parameterForType(58, "revTime").setPhysical(30.0);
+} catch (Ls9ValueOutOfRangeException e) {
+    System.out.println(e.getMessage());  // names 0x0100/0x000B/0x0000 and 0..69 s
+}
+```
+
+Non-effect parameters get the same treatment through `Ls9Parameter`:
+`setPhysical`, `getPhysical`, `display`, `validateRaw`, `minRaw/maxRaw`. The
+registry knows the fader curve, pan, attenuator, HA gain, PEQ/GEQ gain,
+dynamics fields, sends, out-port delays, oscillator, monitor and scene fade.
+Controls that share an element/index expose named variants
+(`valueSpec("compander")`, `valueSpec("width")`).
+
+See [`docs/VALUE-SPECS.md`](docs/VALUE-SPECS.md) for the API, the source and
+confidence fields, and the 13 rows that have no authoritative hardware trace.
+`node tools/check_effect_specs.js` proves the app and the committed table still
+agree. The Android app's `tools/generate_value_specs.js` consumes these same
+CSVs (including `parameter-values.csv` and `value-tables.csv`) to generate its
+`value-specs.js`; its parity test fails when the generated app bundle drifts
+from the library resources.
 
 ### Events
 

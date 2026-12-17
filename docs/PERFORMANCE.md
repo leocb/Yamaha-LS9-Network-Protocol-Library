@@ -11,7 +11,7 @@ drove them. The app/client report is
 * A synthetic but layout-accurate 17,548-byte scene image (20,684 fields).
 * The app's web bridge against the virtual LS9 (`127.0.0.1:12300`), with JFR
   and `jstat` on the JVM process.
-* `./test.sh` after each change; final **860 checks passed**.
+* `./test.sh` after each change; final **1001 checks passed**.
 
 Desktop numbers; Android ART will be slower. The relative reductions and
 removed work are the useful part.
@@ -136,7 +136,7 @@ backoff, 2 s outport timeout with retry backoff, and foreground pause.
 ```bash
 cd ls9-java
 ./test.sh
-# OK: 860 checks passed
+# OK: 1001 checks passed
 ```
 
 Live virtual console measurements (app bridge process):

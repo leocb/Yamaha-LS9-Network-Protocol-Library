@@ -28,5 +28,11 @@ jobs:
       - name: Protocol self-tests
         run: ./test.sh
 
+      - name: Effect spec drift
+        run: |
+          node --check tools/dump_app_effect_specs.js
+          node --check tools/check_effect_specs.js
+          node tools/check_effect_specs.js --fixture
+
       - name: Maven package
         run: mvn -B package

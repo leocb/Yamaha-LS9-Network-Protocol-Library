@@ -25,11 +25,20 @@ import io.github.leocb.ls9.model.Ls9Elements;
 import io.github.leocb.ls9.model.Ls9FaderTable;
 import io.github.leocb.ls9.sysex.Ls9Sysex;
 import io.github.leocb.ls9.sysex.Ls9SysexMessage;
+import io.github.leocb.ls9.sysex.Ls9Parameters;
 import io.github.leocb.ls9.sysex.ParameterAddress;
 import io.github.leocb.ls9.transport.EtherMidiException;
 import io.github.leocb.ls9.transport.EtherMidiPacket;
 import io.github.leocb.ls9.transport.EtherMidiTransport;
+import io.github.leocb.ls9.transport.MidiTransport;
 import io.github.leocb.ls9.transport.YemAuth;
+import io.github.leocb.ls9.value.EffectParameterSpec;
+import io.github.leocb.ls9.value.Ls9EffectParameter;
+import io.github.leocb.ls9.value.Ls9EffectParameterRegistry;
+import io.github.leocb.ls9.value.Ls9ParameterValueRegistry;
+import io.github.leocb.ls9.value.Ls9ValueOutOfRangeException;
+import io.github.leocb.ls9.value.ParameterValueSpec;
+import io.github.leocb.ls9.value.ValueScale;
 
 /**
  * Dependency-free self test. Run with:
@@ -51,6 +60,8 @@ public final class SelfTest {
         testSignedValues();
         testFaderTable();
         testParameterRegistry();
+        testValueScales();
+        testEffectParameterWrites();
         testSnapshotIo();
         testTransportAgainstFakeConsole(false);
         testTransportAgainstFakeConsole(true);
@@ -830,6 +841,270 @@ public final class SelfTest {
         Ls9Parameter on = new Ls9Parameter(null, io.github.leocb.ls9.sysex.Ls9Parameters.kInputOn.kChannelOn, 0);
         eq("On", on.display(1), "inline enum display");
         eq(0L, on.parseDisplay("Off"), "inline enum parse");
+    }
+
+    /**
+     * The audited value/scale layer: 691 effect rows across 54 effect types,
+     * the REV-X 70-value table, and the manual-backed non-effect scales.
+     */
+    private static void testValueScales() {
+        Ls9EffectParameterRegistry effects = Ls9EffectParameterRegistry.get();
+        eq(691, effects.size(), "effect spec row count");
+        eq(54, effects.effectTypes().size(), "effect spec type count");
+        eq(27, effects.tableNames().size(), "effect table count");
+        double[] revx = effects.table("revxtime").orElseThrow(AssertionError::new);
+        eq(70, revx.length, "REV-X time table length");
+        eq(10.3, revx[69], "REV-X time last entry");
+
+        EffectParameterSpec revTime = effects.get(58, "revTime");
+        eq(69L, revTime.maxRaw(), "REV-X time raw max");
+        eq("1.72 s", revTime.display(47), "REV-X raw 47 display");
+        eq("10.30 s", revTime.display(69), "REV-X raw 69 display");
+        eq(47L, revTime.toRaw(1.72), "REV-X 1.72 s raw");
+        eq(69L, revTime.toRaw(10.3), "REV-X 10.3 s raw");
+        eq(0L, revTime.toRaw(revTime.toPhysical(0)), "REV-X raw round trip");
+
+        EffectParameterSpec lfo = effects.get(16, "frequency");
+        eq("40.00 Hz", lfo.display(799), "LFO raw 799 display");
+        eq(799L, lfo.toRaw(40.0), "LFO 40 Hz raw");
+
+        EffectParameterSpec q = effects.get(24, "eqq");
+        eq(10.0, q.toPhysical(40), "EQ Q raw 40 physical");
+        eq(40L, q.toRaw(10.0), "EQ Q 10.0 raw");
+        eq("0.10", q.display(0), "EQ Q raw 0 display");
+
+        EffectParameterSpec eq601 = effects.get(56, "mid2freq");
+        eq(124L, eq601.maxRaw(), "EQ601 published max raw");
+        eq(124L, eq601.toRaw(20000.0), "EQ601 20 kHz raw");
+        expectIae(() -> eq601.toRaw(30000.0), "EQ601 above the published max raw");
+
+        EffectParameterSpec pan = effects.get(19, "pan");
+        eq("C", pan.display(63), "effect pan raw 63");
+        eq("L63", pan.display(0), "effect pan raw 0");
+        eq("R63", pan.display(126), "effect pan raw 126");
+        eq(0.0, pan.toPhysical(63), "effect pan physical centre");
+
+        eq("1.0:1", effects.get(54, "ratio").display(0), "ratio raw 0 display");
+        eq(2500L, effects.get(7, "delay").toRaw(250.0), "mono delay 250 ms raw");
+        eq(45L, effects.all().stream().filter(s -> s.kind() == EffectParameterSpec.Kind.NOTE)
+                .count(), "tempo-note rows");
+        eq(13L, effects.all().stream().filter(s -> "unknown".equals(s.confidence()))
+                .count(), "rows with no authoritative binding");
+        eq(2, effects.findAll(19, "pitch").size(), "DUAL PITCH has two pitch rows");
+        eq("pitch1", effects.find(19, "pitch", "pitch1").orElseThrow(AssertionError::new).face(),
+                "pitch can be selected by face");
+        eq(3, effects.findAll(40, "frequency").size(), "MULTI FILTER has three frequency rows");
+
+        Ls9ParameterValueRegistry values = Ls9ParameterValueRegistry.get();
+        eq(366, values.size(), "non-effect value spec rows");
+        ParameterValueSpec peq = values.get(0x003D, 0x000A);
+        eq("+18.0 dB", peq.scale().format(180), "PEQ gain raw 180 display");
+        eq(180L, peq.scale().toRaw(18.0), "PEQ +18.0 dB raw");
+        eq(-18.0, peq.scale().toPhysical(-180), "PEQ raw -180 physical");
+
+        ParameterValueSpec delay = values.get(0x021F, 0x0002);
+        eq("500.00 ms", delay.scale().format(50000), "out-port delay raw 50000");
+        eq(50000L, delay.scale().toRaw(500.0), "out-port delay 500 ms raw");
+
+        ParameterValueSpec compander = values.get(0x0037, 0x000E, "compander");
+        eq("-9.0 dB", compander.scale().format(90), "compander gain raw 90 display");
+        eq(90L, compander.scale().toRaw(-9.0), "compander -9.0 dB raw");
+        eq("-18.0 dB", compander.scale().format(0), "compander gain raw 0 display");
+        eq("0.0dB", values.get(0x0037, 0x000E).scale().format(0),
+                "compressor gain raw 0 display");
+
+        ParameterValueSpec hold = values.get(0x0037, 0x000B);
+        check(hold.scale().isTableGap(99), "HOLD raw 99 is a declared table gap");
+        eq("—", hold.scale().format(99), "HOLD raw 99 renders a dash");
+        eq(0.50, hold.scale().toPhysical(21), "HOLD raw 21 physical");
+
+        ParameterValueSpec fader = values.get(0x0033, 0x0000);
+        eq(823L, fader.scale().toRaw(0.0), "fader 0 dB raw");
+        eq(0L, fader.scale().toRaw(Double.NEGATIVE_INFINITY), "fader -Infinity raw");
+
+        ParameterValueSpec ha = values.get(0x002A, 0x0001);
+        eq(10L, ha.scale().toRaw(0.0), "HA 0 dB raw");
+        eq(-62.0, ha.scale().toPhysical(72), "HA raw 72 physical");
+
+        // PRM TABLE #09 is a Q grid on raw 0..40 with filter-type labels on
+        // 41..44. All 17 EQ/filter Q parameters use the numeric block.
+        ParameterValueSpec eqQ = values.get(0x003D, 0x0008);
+        eq("10.0", eqQ.scale().format(0), "EQ Q raw 0 display");
+        eq("0.10", eqQ.scale().format(40), "EQ Q raw 40 display");
+        eq(10.0, eqQ.scale().toPhysical(0), "EQ Q raw 0 physical");
+        eq(0.10, eqQ.scale().toPhysical(40), "EQ Q raw 40 physical");
+        eq(0L, eqQ.scale().toRaw(10.0), "EQ Q 10.0 raw");
+        eq(40L, eqQ.scale().toRaw(0.10), "EQ Q 0.10 raw");
+        eq(17L, values.all().stream()
+                .filter(v -> v.scale().notes().contains("PRM TABLE #09")).count(),
+                "EQ/filter Q parameter rows");
+        check(values.find(0x0037, 0x0008).isPresent(), "dynamics filter Q spec");
+        check(values.find(0x0073, 0x0014).isPresent(), "stereo EQ4 Q spec");
+
+        // kMixBalance shares the -63..63 pan encoding with the other pans.
+        ParameterValueSpec balance = values.get(0x004D, 0x0000);
+        eq("L63", balance.scale().format(-63), "balance raw -63 display");
+        eq("Center", balance.scale().format(0), "balance raw 0 display");
+        eq("R63", balance.scale().format(63), "balance raw 63 display");
+        eq(-1.0, balance.scale().toPhysical(-63), "balance raw -63 physical");
+        eq(0L, balance.scale().toRaw(0.0), "balance centre raw");
+    }
+
+    /**
+     * Validated writes go through a recording transport: an out-of-range write
+     * throws a typed exception and never reaches the wire; boundaries and the
+     * explicit unchecked path still transmit.
+     */
+    private static void testEffectParameterWrites() throws Exception {
+        RecordingTransport wire = new RecordingTransport();
+        try (Ls9Console console = Ls9Console.builder().transport(wire).open()) {
+            Ls9EffectParameter revTime = console.effect(0).parameterForType(58, "revTime");
+            revTime.setPhysical(1.72);
+            Ls9SysexMessage first = lastSent(wire);
+            eq(0x0100, first.address().element(), "effect write element");
+            eq(11, first.address().index(), "effect write pIndex");
+            eq(0, first.address().channel(), "effect write channel (rack 0)");
+            eq(47L, first.value(), "effect physical 1.72 sends raw 47");
+
+            revTime.setRaw(0);
+            eq(0L, lastSent(wire).value(), "effect raw boundary 0");
+            revTime.setRaw(69);
+            eq(69L, lastSent(wire).value(), "effect raw boundary 69");
+
+            int before = wire.sent.size();
+            Ls9ValueOutOfRangeException out = expectRange(() -> revTime.setRaw(70),
+                    "effect raw above max");
+            eq(before, wire.sent.size(), "out-of-range effect write is not transmitted");
+            eq(70L, out.value(), "exception value");
+            eq(0L, out.min(), "exception min");
+            eq(69L, out.max(), "exception max");
+            eq("s", out.unit(), "exception unit");
+            eq(0x0100, out.address().element(), "exception element");
+            eq(11, out.address().index(), "exception pIndex");
+            eq(0, out.address().channel(), "exception channel");
+            eq("revTime", out.key(), "exception key");
+
+            revTime.setRawUnchecked(70);
+            eq(70L, lastSent(wire).value(), "unchecked effect write bypasses validation");
+            revTime.setRawUnchecked(47);
+
+            Ls9Parameter fader = console.parameter(Ls9Parameters.kInputFader.kFader, 0);
+            fader.setPhysical(0.0);
+            eq(823L, lastSent(wire).value(), "fader 0 dB -> raw 823");
+            fader.setRaw(1023);
+            eq(1023L, lastSent(wire).value(), "fader raw max accepted");
+            before = wire.sent.size();
+            expectRange(() -> fader.setRaw(1024), "fader raw above max");
+            eq(before, wire.sent.size(), "out-of-range fader write is not transmitted");
+
+            Ls9Parameter on = console.parameter(Ls9Parameters.kInputOn.kChannelOn, 0);
+            before = wire.sent.size();
+            Ls9ValueOutOfRangeException onError = expectRange(() -> on.setRaw(2),
+                    "published min/max still validate without a value scale");
+            eq(1L, onError.max(), "published inline parameter max");
+            eq(before, wire.sent.size(), "out-of-range inline enum is not transmitted");
+
+            Ls9Parameter peq = console.parameter(Ls9Parameters.kInputEQ.kEQ1G, 0);
+            peq.setPhysical(18.0);
+            eq(180L, lastSent(wire).value(), "PEQ +18.0 dB -> raw 180");
+            eq("+18.0 dB", peq.display(180), "PEQ display");
+            expectRange(() -> peq.setPhysical(18.1), "PEQ above +18.0 dB");
+
+            Ls9Parameter pan = console.parameter(Ls9Parameters.kInputPan.kChannelPan, 0);
+            pan.setPhysical(1.0);
+            eq(63L, lastSent(wire).value(), "pan +1.0 -> raw 63");
+            eq("Center", pan.display(0), "pan raw 0 display");
+            expectRange(() -> pan.setPhysical(1.5), "normalised pan above 1");
+
+            Ls9Parameter delay = console.parameter(Ls9Parameters.kSetupOmniDelay.kDelayTime, 0);
+            delay.setPhysical(500.0);
+            eq(50000L, lastSent(wire).value(), "out-port delay 500 ms -> raw 50000");
+            eq("500.00 ms", delay.display(50000), "out-port delay display");
+            expectRange(() -> delay.setPhysical(600.1), "out-port delay above 600 ms");
+
+            Ls9Parameter hold = console.parameter(Ls9Parameters.kInputDynamics1.kDynaHold, 0);
+            eq("—", hold.display(99), "HOLD raw 99 is a table gap");
+            hold.validateRaw(99);
+            check(hold.isValidRaw(99), "HOLD raw 99 is inside the published range");
+
+            Ls9Parameter knee = console.parameter(Ls9Parameters.kInputDynamics1.kDynaKnee, 0);
+            eq(5L, knee.maxRaw(), "compressor knee stops at raw 5");
+            eq("HARD", knee.display(0), "knee raw 0 display");
+            knee.setPhysical(45.0, "width");
+            eq(44L, lastSent(wire).value(), "compander width 45 dB -> raw 44");
+            knee.setRaw(89, "width");
+            eq(89L, lastSent(wire).value(), "compander width raw max accepted");
+            eq("45 dB", knee.display(44, "width"), "compander width display");
+            expectRange(() -> knee.setRaw(6), "compressor knee above raw 5");
+
+            Ls9EffectParameter lfo = console.effect(1).parameterForType(16, "frequency");
+            lfo.setPhysical(40.0);
+            eq(799L, lastSent(wire).value(), "LFO 40 Hz -> raw 799");
+
+            Ls9EffectParameter eqQ = console.effect(2).parameterForType(24, "eqq");
+            eqQ.setPhysical(10.0);
+            eq(40L, lastSent(wire).value(), "EQ Q 10.0 -> raw 40");
+            Ls9EffectParameter effectPan = console.effect(1).parameterForType(19, 14);
+            effectPan.setPhysical(0.0);
+            eq(63L, lastSent(wire).value(), "effect pan centre -> raw 63");
+            Ls9EffectParameter sync = console.effect(0).parameterForType(7, "sync");
+            sync.setDisplay("ON");
+            eq(1L, lastSent(wire).value(), "effect enum label parses to raw 1");
+            revTime.setDisplay("1.72 s");
+            eq(47L, lastSent(wire).value(), "effect physical text parses to raw 47");
+            eq("ON", console.effect(0).parameterForType(7, "sync").display(1),
+                    "bool effect enum display");
+
+            expectIae(() -> console.effect(4), "effect rack is 0..3");
+        }
+    }
+
+    private static Ls9SysexMessage lastSent(RecordingTransport wire) {
+        check(!wire.sent.isEmpty(), "recording transport captured a message");
+        Ls9SysexMessage message = Ls9Sysex.parse(wire.sent.get(wire.sent.size() - 1));
+        check(message != null && message.isParameterChange(), "captured message is a parameter change");
+        return message;
+    }
+
+    @FunctionalInterface
+    private interface ValueAction {
+        void run() throws Exception;
+    }
+
+    private static Ls9ValueOutOfRangeException expectRange(ValueAction action, String what)
+            throws Exception {
+        checks++;
+        try {
+            action.run();
+        } catch (Ls9ValueOutOfRangeException expected) {
+            return expected;
+        }
+        throw new AssertionError(what + ": expected Ls9ValueOutOfRangeException");
+    }
+
+    private static final class RecordingTransport implements MidiTransport {
+        final java.util.List<byte[]> sent = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        @Override
+        public void open() {
+        }
+
+        @Override
+        public void setReceiver(java.util.function.Consumer<byte[]> receiver) {
+        }
+
+        @Override
+        public void sendSysex(byte[] message) {
+            sent.add(message.clone());
+        }
+
+        @Override
+        public void sendShortMidi(byte[] message) {
+        }
+
+        @Override
+        public void close() {
+        }
     }
 
     private static void testSnapshotIo() throws Exception {

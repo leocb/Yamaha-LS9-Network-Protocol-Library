@@ -1,0 +1,367 @@
+element_hex,index_hex,index_name,key,kind,raw_min,raw_max,raw_step,offset,unit,decimals,table_name,table_shift,min_physical,max_physical,signed,pan,suffix,variant,table_gaps,source,confidence,notes
+0x0003,0x0003,kFadeTimeMaster,kSceneFadeTimeEnable.kFadeTimeMaster,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Master scene fade time, 0.1 s steps"
+0x0006,0x0001,kFocusRecallMode,kSceneFocusRecallIn.kFocusRecallMode,enum,0,0x03FE,1,0,,0,value-table:47,0,0,1022,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x0007,0x0001,kFocusRecallMode,kSceneFocusRecallMix.kFocusRecallMode,enum,0,0x0736,1,0,,0,value-table:47,0,0,1846,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x0008,0x0001,kFocusRecallMode,kSceneFocusRecallMatrix.kFocusRecallMode,enum,0,0x04F6,1,0,,0,value-table:47,0,0,1270,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x0009,0x0001,kFocusRecallMode,kSceneFocusRecallStereo.kFocusRecallMode,enum,0,0x0336,1,0,,0,value-table:47,0,0,822,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x0012,0x0000,kSelectorMask,kGroupSelectorMask.kSelectorMask,enum,0,255,1,0,,0,value-table:44,0,0,255,0,0,,,,manual,derived,Display table PRM TABLE #44
+0x0012,0x0001,kMixMatrixSelectorMask,kGroupSelectorMask.kMixMatrixSelectorMask,enum,0,0x0FFFFFFF,1,0,,0,value-table:48,0,0,268435455,0,0,,,,manual,derived,Display table PRM TABLE #48
+0x001C,0x0001,kLinkDelay,kSceneFileLink.kLinkDelay,linear,0,990,0.5,0,s,1,,0,0,495,0,0,,,,manual,derived,"Scene link delay, 0.5 s precision"
+0x002A,0x0001,kHAGain,kInputHA.kHAGain,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,"HA gain: raw = 10 - dB (10 = 0 dB, 72 = -62 dB)"
+0x002D,0x0001,kFadeStartOffset,kInputFadeTime.kFadeStartOffset,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x002D,0x0002,kFadeTime,kInputFadeTime.kFadeTime,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x002F,0x0002,kDirectOutLevel,kInputDirectOut.kDirectOutLevel,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0032,0x0001,kChannelPan,kInputPan.kChannelPan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0033,0x0000,kFader,kInputFader.kFader,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0034,0x0001,kAtt,kInputAttenuator.kAtt,linear,-960,240,0.1,0,dB,1,,0,-96,24,1,0,,,,manual,observed,Owner's Manual -96.0..+24.0 dB in 0.1 dB steps
+0x0037,0x0004,kDynaKeyIn,kInputDynamics1.kDynaKeyIn,enum,0,13,1,0,,0,value-table:25,0,0,13,0,0,,,,manual,derived,Display table PRM TABLE #25
+0x0037,0x0007,kDynaFilterFreq,kInputDynamics1.kDynaFilterFreq,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0037,0x0008,kDynaFilterQ,kInputDynamics1.kDynaFilterQ,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0037,0x0009,kDynaAttack,kInputDynamics1.kDynaAttack,linear,0,120,1,0,ms,0,,0,0,120,0,0,,,,manual,observed,Owner's Manual ATTACK 0..120 ms
+0x0037,0x000A,kDynaRange,kInputDynamics1.kDynaRange,linear,-70,0,1,0,dB,1,,0,-inf,0,1,0,,,,manual,observed,"RANGE: raw -70 is -infinity, otherwise dB"
+0x0037,0x000B,kDynaHold,kInputDynamics1.kDynaHold,table,0,215,1,0,ms,0,value-table:4,0,0.02,2130,0,0,,,99,manual,observed,PRM TABLE #04 44.1 kHz hold grid; raw 99 is unpublished
+0x0037,0x000C,kDynaDecay,kInputDynamics1.kDynaDecay,table,0,159,1,0,ms,0,value-table:5,0,6,46000,0,0,,,,manual,observed,PRM TABLE #05 44.1 kHz decay/release grid
+0x0037,0x000D,kDynaRatio,kInputDynamics1.kDynaRatio,table,0,15,1,0,,1,value-table:6,0,1.0,inf,0,0,:1,,,manual,observed,PRM TABLE #06 ratio grid
+0x0037,0x000E,kDynaGain,kInputDynamics1.kDynaGain,table,0,180,1,0,dB,1,value-table:7,0,0,18,0,0,,,,manual,observed,PRM TABLE #07 positive gain block 0.0..+18.0 dB
+0x0037,0x000E,kDynaGain,kInputDynamics1.kDynaGain,table,0,180,1,0,dB,1,value-table:7,-18,-18,0,0,0,,compander,,manual,observed,PRM TABLE #07 negative COMPANDER H/S gain block -18.0..0.0 dB
+0x0037,0x000F,kDynaKnee,kInputDynamics1.kDynaKnee,enum,0,5,1,0,,0,value-table:8,0,0,5,0,0,,,,manual,observed,"PRM TABLE #08 knee block: HARD, 1.0..5.0"
+0x0037,0x000F,kDynaKnee,kInputDynamics1.kDynaKnee,linear,0,89,1,1,dB,0,,0,1,90,0,0,,width,,manual,observed,PRM TABLE #08 compander width block: 1..90 dB (raw+1)
+0x0037,0x0010,kDynaThreshold,kInputDynamics1.kDynaThreshold,linear,-540,0,0.1,0,dB,1,,0,-54,0,1,0,,,,manual,observed,"Dynamics threshold 0.1 dB/count, -54.0..0.0 dB"
+0x003A,0x0004,kDynaKeyIn,kInputDynamics2.kDynaKeyIn,enum,0,13,1,0,,0,value-table:25,0,0,13,0,0,,,,manual,derived,Display table PRM TABLE #25
+0x003A,0x0007,kDynaFilterFreq,kInputDynamics2.kDynaFilterFreq,table,72,116,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x003A,0x0009,kDynaAttack,kInputDynamics2.kDynaAttack,linear,0,120,1,0,ms,0,,0,0,120,0,0,,,,manual,observed,Owner's Manual ATTACK 0..120 ms
+0x003A,0x000A,kDynaRange,kInputDynamics2.kDynaRange,linear,-70,0,1,0,dB,1,,0,-inf,0,0,0,,,,manual,observed,"RANGE: raw -70 is -infinity, otherwise dB"
+0x003A,0x000B,kDynaHold,kInputDynamics2.kDynaHold,table,0,215,1,0,ms,0,value-table:4,0,0.02,2130,0,0,,,99,manual,observed,PRM TABLE #04 HOLD; raw 99 is an unpublished table gap
+0x003A,0x000C,kDynaRelease,kInputDynamics2.kDynaRelease,table,0,159,1,0,ms,0,value-table:5,0,6,46000,0,0,,,,manual,observed,PRM TABLE #05 44.1 kHz decay/release grid
+0x003A,0x000D,kDynaRatio,kInputDynamics2.kDynaRatio,table,0,15,1,0,,1,value-table:6,0,1.0,inf,0,0,:1,,,manual,observed,PRM TABLE #06 ratio grid
+0x003A,0x000E,kDynaGain,kInputDynamics2.kDynaGain,table,0,180,1,0,dB,1,value-table:7,0,0,18,0,0,,,,manual,observed,PRM TABLE #07 positive gain block 0.0..+18.0 dB
+0x003A,0x000E,kDynaGain,kInputDynamics2.kDynaGain,table,0,180,1,0,dB,1,value-table:7,-18,-18,0,0,0,,compander,,manual,observed,PRM TABLE #07 negative COMPANDER H/S gain block -18.0..0.0 dB
+0x003A,0x000F,kDynaKnee,kInputDynamics2.kDynaKnee,enum,0,5,1,0,,0,value-table:8,0,0,5,0,0,,,,manual,observed,"PRM TABLE #08 knee block: HARD, 1.0..5.0"
+0x003A,0x000F,kDynaKnee,kInputDynamics2.kDynaKnee,linear,0,89,1,1,dB,0,,0,1,90,0,0,,width,,manual,observed,PRM TABLE #08 compander width block: 1..90 dB (raw+1)
+0x003A,0x0010,kDynaThreshold,kInputDynamics2.kDynaThreshold,linear,-540,0,0.1,0,dB,1,,0,-54,0,1,0,,,,manual,observed,"Dynamics threshold 0.1 dB/count, -54.0..0.0 dB"
+0x003C,0x0001,kEQHPFFreq,kInputHPF.kEQHPFFreq,table,4,63,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x003D,0x0008,kEQ1Q,kInputEQ.kEQ1Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x003D,0x0009,kEQ1F,kInputEQ.kEQ1F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x003D,0x000A,kEQ1G,kInputEQ.kEQ1G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x003D,0x000C,kEQ2Q,kInputEQ.kEQ2Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x003D,0x000D,kEQ2F,kInputEQ.kEQ2F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x003D,0x000E,kEQ2G,kInputEQ.kEQ2G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x003D,0x0010,kEQ3Q,kInputEQ.kEQ3Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x003D,0x0011,kEQ3F,kInputEQ.kEQ3F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x003D,0x0012,kEQ3G,kInputEQ.kEQ3G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x003D,0x0014,kEQ4Q,kInputEQ.kEQ4Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x003D,0x0015,kEQ4F,kInputEQ.kEQ4F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x003D,0x0016,kEQ4G,kInputEQ.kEQ4G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0043,0x0005,kMix1Level,kInputToMix.kMix1Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0008,kMix2Level,kInputToMix.kMix2Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x000B,kMix3Level,kInputToMix.kMix3Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x000E,kMix4Level,kInputToMix.kMix4Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0011,kMix5Level,kInputToMix.kMix5Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0014,kMix6Level,kInputToMix.kMix6Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0017,kMix7Level,kInputToMix.kMix7Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x001A,kMix8Level,kInputToMix.kMix8Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x001D,kMix9Level,kInputToMix.kMix9Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0020,kMix10Level,kInputToMix.kMix10Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0023,kMix11Level,kInputToMix.kMix11Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0026,kMix12Level,kInputToMix.kMix12Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0029,kMix13Level,kInputToMix.kMix13Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x002C,kMix14Level,kInputToMix.kMix14Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x002F,kMix15Level,kInputToMix.kMix15Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0043,0x0032,kMix16Level,kInputToMix.kMix16Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0044,0x0000,kMix0102Pan,kInputToMixPan.kMix0102Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0044,0x0001,kMix0304Pan,kInputToMixPan.kMix0304Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0044,0x0002,kMix0506Pan,kInputToMixPan.kMix0506Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0044,0x0003,kMix0708Pan,kInputToMixPan.kMix0708Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0044,0x0004,kMix0910Pan,kInputToMixPan.kMix0910Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0044,0x0005,kMix1112Pan,kInputToMixPan.kMix1112Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0044,0x0006,kMix1314Pan,kInputToMixPan.kMix1314Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0044,0x0007,kMix1516Pan,kInputToMixPan.kMix1516Pan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x004A,0x0001,kFadeStartOffset,kMixFadeTime.kFadeStartOffset,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x004A,0x0002,kFadeTime,kMixFadeTime.kFadeTime,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x004D,0x0000,kBalance,kMixBalance.kBalance,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,kMixBalance shares PRM TABLE #02 pan/balance encoding -63..63
+0x004E,0x0000,kFader,kMixFader.kFader,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x004F,0x0001,kAtt,kMixAttenuator.kAtt,linear,-960,240,0.1,0,dB,1,,0,-96,24,1,0,,,,manual,observed,Owner's Manual -96.0..+24.0 dB in 0.1 dB steps
+0x0052,0x0004,kDynaKeyIn,kMixDynamics.kDynaKeyIn,enum,0,13,1,0,,0,value-table:26,0,0,13,0,0,,,,manual,derived,Display table PRM TABLE #26
+0x0052,0x0007,kDynaFilterFreq,kMixDynamics.kDynaFilterFreq,table,72,116,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0052,0x0009,kDynaAttack,kMixDynamics.kDynaAttack,linear,0,120,1,0,ms,0,,0,0,120,0,0,,,,manual,observed,Owner's Manual ATTACK 0..120 ms
+0x0052,0x000A,kDynaRange,kMixDynamics.kDynaRange,linear,-70,0,1,0,dB,1,,0,-inf,0,0,0,,,,manual,observed,"RANGE: raw -70 is -infinity, otherwise dB"
+0x0052,0x000B,kDynaHold,kMixDynamics.kDynaHold,table,0,215,1,0,ms,0,value-table:4,0,0.02,2130,0,0,,,99,manual,observed,PRM TABLE #04 HOLD; raw 99 is an unpublished table gap
+0x0052,0x000C,kDynaRelease,kMixDynamics.kDynaRelease,table,0,159,1,0,ms,0,value-table:5,0,6,46000,0,0,,,,manual,observed,PRM TABLE #05 44.1 kHz decay/release grid
+0x0052,0x000D,kDynaRatio,kMixDynamics.kDynaRatio,table,0,15,1,0,,1,value-table:6,0,1.0,inf,0,0,:1,,,manual,observed,PRM TABLE #06 ratio grid
+0x0052,0x000E,kDynaGain,kMixDynamics.kDynaGain,table,0,180,1,0,dB,1,value-table:7,0,0,18,0,0,,,,manual,observed,PRM TABLE #07 positive gain block 0.0..+18.0 dB
+0x0052,0x000E,kDynaGain,kMixDynamics.kDynaGain,table,0,180,1,0,dB,1,value-table:7,-18,-18,0,0,0,,compander,,manual,observed,PRM TABLE #07 negative COMPANDER H/S gain block -18.0..0.0 dB
+0x0052,0x000F,kDynaKnee,kMixDynamics.kDynaKnee,enum,0,5,1,0,,0,value-table:8,0,0,5,0,0,,,,manual,observed,"PRM TABLE #08 knee block: HARD, 1.0..5.0"
+0x0052,0x000F,kDynaKnee,kMixDynamics.kDynaKnee,linear,0,89,1,1,dB,0,,0,1,90,0,0,,width,,manual,observed,PRM TABLE #08 compander width block: 1..90 dB (raw+1)
+0x0052,0x0010,kDynaThreshold,kMixDynamics.kDynaThreshold,linear,-540,0,0.1,0,dB,1,,0,-54,0,1,0,,,,manual,observed,"Dynamics threshold 0.1 dB/count, -54.0..0.0 dB"
+0x0054,0x0008,kEQ1Q,kMixEQ.kEQ1Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0054,0x0009,kEQ1F,kMixEQ.kEQ1F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0054,0x000A,kEQ1G,kMixEQ.kEQ1G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0054,0x000C,kEQ2Q,kMixEQ.kEQ2Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0054,0x000D,kEQ2F,kMixEQ.kEQ2F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0054,0x000E,kEQ2G,kMixEQ.kEQ2G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0054,0x0010,kEQ3Q,kMixEQ.kEQ3Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0054,0x0011,kEQ3F,kMixEQ.kEQ3F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0054,0x0012,kEQ3G,kMixEQ.kEQ3G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0054,0x0014,kEQ4Q,kMixEQ.kEQ4Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0054,0x0015,kEQ4F,kMixEQ.kEQ4F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0054,0x0016,kEQ4G,kMixEQ.kEQ4G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0055,0x0005,kMatrix1Level,kMixToMatrix.kMatrix1Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0055,0x0008,kMatrix2Level,kMixToMatrix.kMatrix2Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0055,0x000B,kMatrix3Level,kMixToMatrix.kMatrix3Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0055,0x000E,kMatrix4Level,kMixToMatrix.kMatrix4Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0055,0x0011,kMatrix5Level,kMixToMatrix.kMatrix5Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0055,0x0014,kMatrix6Level,kMixToMatrix.kMatrix6Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0055,0x0017,kMatrix7Level,kMixToMatrix.kMatrix7Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0055,0x001A,kMatrix8Level,kMixToMatrix.kMatrix8Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0056,0x0000,kToMatrixPan0102,kMixToMatrixPan.kToMatrixPan0102,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0056,0x0001,kToMatrixPan0304,kMixToMatrixPan.kToMatrixPan0304,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0056,0x0002,kToMatrixPan0506,kMixToMatrixPan.kToMatrixPan0506,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0056,0x0003,kToMatrixPan0708,kMixToMatrixPan.kToMatrixPan0708,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0057,0x0002,kMixToStereoPan,kMixToStereo.kMixToStereoPan,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x005B,0x0001,kFadeStartOffset,kMatrixFadeTime.kFadeStartOffset,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x005B,0x0002,kFadeTime,kMatrixFadeTime.kFadeTime,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x005E,0x0000,kBalance,kMatrixBalance.kBalance,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x005F,0x0000,kFader,kMatrixFader.kFader,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0060,0x0001,kAtt,kMatrixAttenuator.kAtt,linear,-960,240,0.1,0,dB,1,,0,-96,24,1,0,,,,manual,observed,Owner's Manual -96.0..+24.0 dB in 0.1 dB steps
+0x0063,0x0004,kDynaKeyIn,kMatrixDynamics.kDynaKeyIn,enum,0,13,1,0,,0,value-table:26,0,0,13,0,0,,,,manual,derived,Display table PRM TABLE #26
+0x0063,0x0007,kDynaFilterFreq,kMatrixDynamics.kDynaFilterFreq,table,72,116,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0063,0x0009,kDynaAttack,kMatrixDynamics.kDynaAttack,linear,0,120,1,0,ms,0,,0,0,120,0,0,,,,manual,observed,Owner's Manual ATTACK 0..120 ms
+0x0063,0x000A,kDynaRange,kMatrixDynamics.kDynaRange,linear,-70,0,1,0,dB,1,,0,-inf,0,0,0,,,,manual,observed,"RANGE: raw -70 is -infinity, otherwise dB"
+0x0063,0x000B,kDynaHold,kMatrixDynamics.kDynaHold,table,0,215,1,0,ms,0,value-table:4,0,0.02,2130,0,0,,,99,manual,observed,PRM TABLE #04 HOLD; raw 99 is an unpublished table gap
+0x0063,0x000C,kDynaRelease,kMatrixDynamics.kDynaRelease,table,0,159,1,0,ms,0,value-table:5,0,6,46000,0,0,,,,manual,observed,PRM TABLE #05 44.1 kHz decay/release grid
+0x0063,0x000D,kDynaRatio,kMatrixDynamics.kDynaRatio,table,0,15,1,0,,1,value-table:6,0,1.0,inf,0,0,:1,,,manual,observed,PRM TABLE #06 ratio grid
+0x0063,0x000E,kDynaGain,kMatrixDynamics.kDynaGain,table,0,180,1,0,dB,1,value-table:7,0,0,18,0,0,,,,manual,observed,PRM TABLE #07 positive gain block 0.0..+18.0 dB
+0x0063,0x000E,kDynaGain,kMatrixDynamics.kDynaGain,table,0,180,1,0,dB,1,value-table:7,-18,-18,0,0,0,,compander,,manual,observed,PRM TABLE #07 negative COMPANDER H/S gain block -18.0..0.0 dB
+0x0063,0x000F,kDynaKnee,kMatrixDynamics.kDynaKnee,enum,0,5,1,0,,0,value-table:8,0,0,5,0,0,,,,manual,observed,"PRM TABLE #08 knee block: HARD, 1.0..5.0"
+0x0063,0x000F,kDynaKnee,kMatrixDynamics.kDynaKnee,linear,0,89,1,1,dB,0,,0,1,90,0,0,,width,,manual,observed,PRM TABLE #08 compander width block: 1..90 dB (raw+1)
+0x0063,0x0010,kDynaThreshold,kMatrixDynamics.kDynaThreshold,linear,-540,0,0.1,0,dB,1,,0,-54,0,1,0,,,,manual,observed,"Dynamics threshold 0.1 dB/count, -54.0..0.0 dB"
+0x0065,0x0008,kEQ1Q,kMatrixEQ.kEQ1Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0065,0x0009,kEQ1F,kMatrixEQ.kEQ1F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0065,0x000A,kEQ1G,kMatrixEQ.kEQ1G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0065,0x000C,kEQ2Q,kMatrixEQ.kEQ2Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0065,0x000D,kEQ2F,kMatrixEQ.kEQ2F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0065,0x000E,kEQ2G,kMatrixEQ.kEQ2G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0065,0x0010,kEQ3Q,kMatrixEQ.kEQ3Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0065,0x0011,kEQ3F,kMatrixEQ.kEQ3F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0065,0x0012,kEQ3G,kMatrixEQ.kEQ3G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0065,0x0014,kEQ4Q,kMatrixEQ.kEQ4Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0065,0x0015,kEQ4F,kMatrixEQ.kEQ4F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0065,0x0016,kEQ4G,kMatrixEQ.kEQ4G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0069,0x0001,kFadeStartOffset,kStereoFadeTime.kFadeStartOffset,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x0069,0x0002,kFadeTime,kStereoFadeTime.kFadeTime,linear,0,600,0.1,0,s,1,,0,0,60,0,0,,,,manual,observed,"Scene fade time/start offset, 0.1 s steps, 0.0..60.0 s"
+0x006C,0x0000,kBalance,kStereoBalance.kBalance,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x006D,0x0000,kFader,kStereoFader.kFader,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x006E,0x0001,kAtt,kStereoAttenuator.kAtt,linear,-960,240,0.1,0,dB,1,,0,-96,24,1,0,,,,manual,observed,Owner's Manual -96.0..+24.0 dB in 0.1 dB steps
+0x0071,0x0004,kDynaKeyIn,kStereoDynamics.kDynaKeyIn,enum,0,8,1,0,,0,value-table:26,0,0,8,0,0,,,,manual,derived,Display table PRM TABLE #26
+0x0071,0x0007,kDynaFilterFreq,kStereoDynamics.kDynaFilterFreq,table,72,116,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0071,0x0009,kDynaAttack,kStereoDynamics.kDynaAttack,linear,0,120,1,0,ms,0,,0,0,120,0,0,,,,manual,observed,Owner's Manual ATTACK 0..120 ms
+0x0071,0x000A,kDynaRange,kStereoDynamics.kDynaRange,linear,-70,0,1,0,dB,1,,0,-inf,0,0,0,,,,manual,observed,"RANGE: raw -70 is -infinity, otherwise dB"
+0x0071,0x000B,kDynaHold,kStereoDynamics.kDynaHold,table,0,215,1,0,ms,0,value-table:4,0,0.02,2130,0,0,,,99,manual,observed,PRM TABLE #04 HOLD; raw 99 is an unpublished table gap
+0x0071,0x000C,kDynaRelease,kStereoDynamics.kDynaRelease,table,0,159,1,0,ms,0,value-table:5,0,6,46000,0,0,,,,manual,observed,PRM TABLE #05 44.1 kHz decay/release grid
+0x0071,0x000D,kDynaRatio,kStereoDynamics.kDynaRatio,table,0,15,1,0,,1,value-table:6,0,1.0,inf,0,0,:1,,,manual,observed,PRM TABLE #06 ratio grid
+0x0071,0x000E,kDynaGain,kStereoDynamics.kDynaGain,table,0,180,1,0,dB,1,value-table:7,0,0,18,0,0,,,,manual,observed,PRM TABLE #07 positive gain block 0.0..+18.0 dB
+0x0071,0x000E,kDynaGain,kStereoDynamics.kDynaGain,table,0,180,1,0,dB,1,value-table:7,-18,-18,0,0,0,,compander,,manual,observed,PRM TABLE #07 negative COMPANDER H/S gain block -18.0..0.0 dB
+0x0071,0x000F,kDynaKnee,kStereoDynamics.kDynaKnee,enum,0,5,1,0,,0,value-table:8,0,0,5,0,0,,,,manual,observed,"PRM TABLE #08 knee block: HARD, 1.0..5.0"
+0x0071,0x000F,kDynaKnee,kStereoDynamics.kDynaKnee,linear,0,89,1,1,dB,0,,0,1,90,0,0,,width,,manual,observed,PRM TABLE #08 compander width block: 1..90 dB (raw+1)
+0x0071,0x0010,kDynaThreshold,kStereoDynamics.kDynaThreshold,linear,-540,0,0.1,0,dB,1,,0,-54,0,1,0,,,,manual,observed,"Dynamics threshold 0.1 dB/count, -54.0..0.0 dB"
+0x0073,0x0008,kEQ1Q,kStereoEQ.kEQ1Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0073,0x0009,kEQ1F,kStereoEQ.kEQ1F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0073,0x000A,kEQ1G,kStereoEQ.kEQ1G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0073,0x000C,kEQ2Q,kStereoEQ.kEQ2Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0073,0x000D,kEQ2F,kStereoEQ.kEQ2F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0073,0x000E,kEQ2G,kStereoEQ.kEQ2G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0073,0x0010,kEQ3Q,kStereoEQ.kEQ3Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0073,0x0011,kEQ3F,kStereoEQ.kEQ3F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0073,0x0012,kEQ3G,kStereoEQ.kEQ3G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0073,0x0014,kEQ4Q,kStereoEQ.kEQ4Q,table,0,40,1,0,,2,value-table:9,0,0.1,10,0,0,,,,manual,observed,PRM TABLE #09 EQ Q grid (raw 0..40; raw 41..44 are filter labels)
+0x0073,0x0015,kEQ4F,kStereoEQ.kEQ4F,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x0073,0x0016,kEQ4G,kStereoEQ.kEQ4G,linear,-180,180,0.1,0,dB,1,,0,-18,18,1,0,,,,manual,observed,PEQ gain 0.1 dB/count; Owner's Manual +/-18.0 dB (CSV comment says +/-15)
+0x0074,0x0005,kMatrix1Level,kStereoToMatrix.kMatrix1Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0074,0x0008,kMatrix2Level,kStereoToMatrix.kMatrix2Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0074,0x000B,kMatrix3Level,kStereoToMatrix.kMatrix3Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0074,0x000E,kMatrix4Level,kStereoToMatrix.kMatrix4Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0074,0x0011,kMatrix5Level,kStereoToMatrix.kMatrix5Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0074,0x0014,kMatrix6Level,kStereoToMatrix.kMatrix6Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0074,0x0017,kMatrix7Level,kStereoToMatrix.kMatrix7Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0074,0x001A,kMatrix8Level,kStereoToMatrix.kMatrix8Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0075,0x0000,kToMatrixPan0102,kStereoToMatrixPan.kToMatrixPan0102,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0075,0x0001,kToMatrixPan0304,kStereoToMatrixPan.kToMatrixPan0304,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0075,0x0002,kToMatrixPan0506,kStereoToMatrixPan.kToMatrixPan0506,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x0075,0x0003,kToMatrixPan0708,kStereoToMatrixPan.kToMatrixPan0708,pan,-63,63,1,0,,0,value-table:2,0,-1,1,1,0,,,,manual,observed,Signed pan/balance -63..63; display L63..C..R63
+0x007F,0x0009,kGEQGainL1,kGEQ.kGEQGainL1,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x000A,kGEQGainL2,kGEQ.kGEQGainL2,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x000B,kGEQGainL3,kGEQ.kGEQGainL3,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x000C,kGEQGainL4,kGEQ.kGEQGainL4,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x000D,kGEQGainL5,kGEQ.kGEQGainL5,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x000E,kGEQGainL6,kGEQ.kGEQGainL6,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x000F,kGEQGainL7,kGEQ.kGEQGainL7,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0010,kGEQGainL8,kGEQ.kGEQGainL8,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0011,kGEQGainL9,kGEQ.kGEQGainL9,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0012,kGEQGainL10,kGEQ.kGEQGainL10,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0013,kGEQGainL11,kGEQ.kGEQGainL11,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0014,kGEQGainL12,kGEQ.kGEQGainL12,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0015,kGEQGainL13,kGEQ.kGEQGainL13,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0016,kGEQGainL14,kGEQ.kGEQGainL14,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0017,kGEQGainL15,kGEQ.kGEQGainL15,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0018,kGEQGainL16,kGEQ.kGEQGainL16,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0019,kGEQGainL17,kGEQ.kGEQGainL17,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x001A,kGEQGainL18,kGEQ.kGEQGainL18,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x001B,kGEQGainL19,kGEQ.kGEQGainL19,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x001C,kGEQGainL20,kGEQ.kGEQGainL20,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x001D,kGEQGainL21,kGEQ.kGEQGainL21,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x001E,kGEQGainL22,kGEQ.kGEQGainL22,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x001F,kGEQGainL23,kGEQ.kGEQGainL23,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0020,kGEQGainL24,kGEQ.kGEQGainL24,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0021,kGEQGainL25,kGEQ.kGEQGainL25,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0022,kGEQGainL26,kGEQ.kGEQGainL26,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0023,kGEQGainL27,kGEQ.kGEQGainL27,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0024,kGEQGainL28,kGEQ.kGEQGainL28,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0025,kGEQGainL29,kGEQ.kGEQGainL29,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0026,kGEQGainL30,kGEQ.kGEQGainL30,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0027,kGEQGainL31,kGEQ.kGEQGainL31,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0028,kGEQGainR1,kGEQ.kGEQGainR1,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0029,kGEQGainR2,kGEQ.kGEQGainR2,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x002A,kGEQGainR3,kGEQ.kGEQGainR3,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x002B,kGEQGainR4,kGEQ.kGEQGainR4,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x002C,kGEQGainR5,kGEQ.kGEQGainR5,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x002D,kGEQGainR6,kGEQ.kGEQGainR6,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x002E,kGEQGainR7,kGEQ.kGEQGainR7,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x002F,kGEQGainR8,kGEQ.kGEQGainR8,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0030,kGEQGainR9,kGEQ.kGEQGainR9,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0031,kGEQGainR10,kGEQ.kGEQGainR10,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0032,kGEQGainR11,kGEQ.kGEQGainR11,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0033,kGEQGainR12,kGEQ.kGEQGainR12,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0034,kGEQGainR13,kGEQ.kGEQGainR13,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0035,kGEQGainR14,kGEQ.kGEQGainR14,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0036,kGEQGainR15,kGEQ.kGEQGainR15,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0037,kGEQGainR16,kGEQ.kGEQGainR16,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0038,kGEQGainR17,kGEQ.kGEQGainR17,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0039,kGEQGainR18,kGEQ.kGEQGainR18,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x003A,kGEQGainR19,kGEQ.kGEQGainR19,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x003B,kGEQGainR20,kGEQ.kGEQGainR20,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x003C,kGEQGainR21,kGEQ.kGEQGainR21,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x003D,kGEQGainR22,kGEQ.kGEQGainR22,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x003E,kGEQGainR23,kGEQ.kGEQGainR23,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x003F,kGEQGainR24,kGEQ.kGEQGainR24,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0040,kGEQGainR25,kGEQ.kGEQGainR25,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0041,kGEQGainR26,kGEQ.kGEQGainR26,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0042,kGEQGainR27,kGEQ.kGEQGainR27,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0043,kGEQGainR28,kGEQ.kGEQGainR28,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0044,kGEQGainR29,kGEQ.kGEQGainR29,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0045,kGEQGainR30,kGEQ.kGEQGainR30,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x007F,0x0046,kGEQGainR31,kGEQ.kGEQGainR31,linear,-150,150,0.1,0,dB,1,,0,-15,15,1,0,,,,manual,observed,GEQ gain 0.1 dB/count
+0x0102,0x0000,kRP_Level,kRP_Input_Fader.kRP_Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0103,0x0000,kRP_Level,kRP_Mix_Fader.kRP_Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0104,0x0000,kRP_Level,kRP_Matrix_Fader.kRP_Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x0105,0x0000,kRP_Level,kRP_Stereo_Fader.kRP_Level,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x010B,0x0000,kPatchIn,kPatchInInput.kPatchIn,enum,0,84,1,0,,0,value-table:15,0,0,84,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x010C,0x0000,kPatchIn,kPatchInInsertInput.kPatchIn,enum,0,80,1,0,,0,value-table:15,0,0,80,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x010D,0x0000,kPatchIn,kPatchInInsertMix.kPatchIn,enum,0,80,1,0,,0,value-table:15,0,0,80,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x010E,0x0000,kPatchIn,kPatchInInsertMatrix.kPatchIn,enum,0,80,1,0,,0,value-table:15,0,0,80,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x010F,0x0000,kPatchIn,kPatchInInsertStereo.kPatchIn,enum,0,80,1,0,,0,value-table:15,0,0,80,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x0110,0x0000,kPatchIn,kPatchInCascadeMix.kPatchIn,enum,0,64,1,0,,0,value-table:15,0,0,64,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x0111,0x0000,kPatchIn,kPatchInCascadeMatrix.kPatchIn,enum,0,64,1,0,,0,value-table:15,0,0,64,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x0112,0x0000,kPatchIn,kPatchInCascadeStereo.kPatchIn,enum,0,64,1,0,,0,value-table:15,0,0,64,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x0113,0x0000,kPatchIn,kPatchInCascadeCue.kPatchIn,enum,0,64,1,0,,0,value-table:15,0,0,64,0,0,,,,manual,derived,Display table PRM TABLE #15
+0x0116,0x0000,kOmniOut,kPatchOutOmniOutSrc.kOmniOut,enum,0,94,1,0,,0,value-table:16,0,0,94,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0000,kSlotOut1,kPatchOutSlotOutSrc.kSlotOut1,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0001,kSlotOut2,kPatchOutSlotOutSrc.kSlotOut2,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0002,kSlotOut3,kPatchOutSlotOutSrc.kSlotOut3,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0003,kSlotOut4,kPatchOutSlotOutSrc.kSlotOut4,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0004,kSlotOut5,kPatchOutSlotOutSrc.kSlotOut5,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0005,kSlotOut6,kPatchOutSlotOutSrc.kSlotOut6,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0006,kSlotOut7,kPatchOutSlotOutSrc.kSlotOut7,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0007,kSlotOut8,kPatchOutSlotOutSrc.kSlotOut8,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0008,kSlotOut9,kPatchOutSlotOutSrc.kSlotOut9,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x0009,kSlotOut10,kPatchOutSlotOutSrc.kSlotOut10,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x000A,kSlotOut11,kPatchOutSlotOutSrc.kSlotOut11,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x000B,kSlotOut12,kPatchOutSlotOutSrc.kSlotOut12,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x000C,kSlotOut13,kPatchOutSlotOutSrc.kSlotOut13,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x000D,kSlotOut14,kPatchOutSlotOutSrc.kSlotOut14,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x000E,kSlotOut15,kPatchOutSlotOutSrc.kSlotOut15,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0117,0x000F,kSlotOut16,kPatchOutSlotOutSrc.kSlotOut16,enum,0,182,1,0,,0,value-table:16,0,0,182,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0118,0x0000,kRackIn1,kPatchOutRackSrc.kRackIn1,enum,0,153,1,0,,0,value-table:16,0,0,153,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0118,0x0001,kRackIn2,kPatchOutRackSrc.kRackIn2,enum,0,153,1,0,,0,value-table:16,0,0,153,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0119,0x0000,kD2trOut,kPatchOutD2trSrc.kD2trOut,enum,0,184,1,0,,0,value-table:16,0,0,184,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x011A,0x0000,kMp3Out1,kPatchOutMp3Src.kMp3Out1,enum,0,184,1,0,,0,value-table:16,0,0,184,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x011A,0x0001,kMp3Out2,kPatchOutMp3Src.kMp3Out2,enum,0,184,1,0,,0,value-table:16,0,0,184,0,0,,,,manual,derived,Display table PRM TABLE #16
+0x0122,0x0000,kAD824Port,kAD824Setup.kAD824Port,enum,0,6,1,0,,0,value-table:14,0,0,6,0,0,,,,manual,derived,Display table PRM TABLE #14
+0x0123,0x0005,kAD824Gain1,kAD824.kAD824Gain1,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0123,0x0006,kAD824Gain2,kAD824.kAD824Gain2,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0123,0x0007,kAD824Gain3,kAD824.kAD824Gain3,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0123,0x0008,kAD824Gain4,kAD824.kAD824Gain4,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0123,0x0009,kAD824Gain5,kAD824.kAD824Gain5,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0123,0x000A,kAD824Gain6,kAD824.kAD824Gain6,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0123,0x000B,kAD824Gain7,kAD824.kAD824Gain7,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0123,0x000C,kAD824Gain8,kAD824.kAD824Gain8,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,AD8HR/AD824 external HA gain: raw = 10 - dB
+0x0130,0x0001,kDelayFuncNote,kSetupDelayFunc.kDelayFuncNote,enum,0,13,1,0,,0,value-table:19,0,0,13,0,0,,,,manual,derived,Display table PRM TABLE #19
+0x0137,0x0000,kUdefFunc,kSetupUserDefine.kUdefFunc,enum,0,21,1,0,,0,value-table:36,0,0,21,0,0,,,,manual,derived,Display table PRM TABLE #36
+0x0139,0x0000,kAD824Port,kSetupAD824.kAD824Port,enum,0,6,1,0,,0,value-table:14,0,0,6,0,0,,,,manual,derived,Display table PRM TABLE #14
+0x013D,0x0004,kTalkbackDimLevel,kSetupTalkback.kTalkbackDimLevel,linear,-96,0,1,0,dB,0,,0,-96,0,1,0,,,,manual,observed,Talkback dim level -96..0 dB
+0x0151,0x0000,kDIOWcMaster,kSetupDIOParam.kDIOWcMaster,enum,0,24,1,0,,0,value-table:21,0,0,24,0,0,,,,manual,derived,Display table PRM TABLE #21
+0x015D,0x0008,kCueTrimInput,kSetupCue.kCueTrimInput,linear,0,30,1,-20,dB,0,,0,-20,10,1,0,,,,manual,derived,"Cue trim -20..+10 dB, 1 dB step"
+0x015D,0x0009,kCueTrimDCA,kSetupCue.kCueTrimDCA,linear,0,30,1,-20,dB,0,,0,-20,10,1,0,,,,manual,derived,"Cue trim -20..+10 dB, 1 dB step"
+0x015D,0x000A,kCueTrimOutput,kSetupCue.kCueTrimOutput,linear,0,30,1,-20,dB,0,,0,-20,10,1,0,,,,manual,derived,"Cue trim -20..+10 dB, 1 dB step"
+0x0208,0x0000,kOutPortLevel,kSetupOutPortAttLevel.kOutPortLevel,linear,-960,240,0.1,0,dB,1,,0,-96,24,1,0,,,,manual,observed,Owner's Manual -96.0..+24.0 dB in 0.1 dB steps
+0x0209,0x0001,kRecallSafeMode,kSetupRecallSafeIn.kRecallSafeMode,enum,0,0x0BFF,1,0,,0,value-table:47,0,0,3071,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x020A,0x0001,kRecallSafeMode,kSetupRecallSafeMix.kRecallSafeMode,enum,0,0x0737,1,0,,0,value-table:47,0,0,1847,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x020B,0x0001,kRecallSafeMode,kSetupRecallSafeMatrix.kRecallSafeMode,enum,0,0x04F7,1,0,,0,value-table:47,0,0,1271,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x020C,0x0001,kRecallSafeMode,kSetupRecallSafeStereo.kRecallSafeMode,enum,0,0x0337,1,0,,0,value-table:47,0,0,823,0,0,,,,manual,derived,Display table PRM TABLE #47
+0x021B,0x0001,kOscSettingForm,kSetupOscSetting.kOscSettingForm,enum,0,3,1,0,,0,value-table:22,0,0,3,0,0,,,,manual,derived,Display table PRM TABLE #22
+0x021B,0x0002,kOscSettingLevel1,kSetupOscSetting.kOscSettingLevel1,linear,-96,0,1,0,dB,0,,0,-96,0,1,0,,,,manual,observed,Oscillator level -96..0 dB
+0x021B,0x0003,kOscSettingLevel2,kSetupOscSetting.kOscSettingLevel2,linear,-96,0,1,0,dB,0,,0,-96,0,1,0,,,,manual,observed,Oscillator level -96..0 dB
+0x021B,0x0004,kOscSettingFreq1,kSetupOscSetting.kOscSettingFreq1,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x021B,0x0005,kOscSettingFreq2,kSetupOscSetting.kOscSettingFreq2,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x021B,0x0007,kOscSettingHPFFreq,kSetupOscSetting.kOscSettingHPFFreq,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x021B,0x0009,kOscSettingLPFFreq,kSetupOscSetting.kOscSettingLPFFreq,table,4,124,1,0,Hz,0,value-table:10,0,16.0,23.6,0,0,,,,manual,observed,PRM TABLE #10 EQ frequency grid
+0x021B,0x000A,kOscSettingWidth,kSetupOscSetting.kOscSettingWidth,linear,1,100,0.1,0,s,1,,0,0.1,10,0,0,,,,manual,observed,Oscillator width 0.1..10.0 s
+0x021B,0x000B,kOscSettingInterval,kSetupOscSetting.kOscSettingInterval,linear,1,30,1,0,s,0,,0,1,30,0,0,,,,manual,observed,Oscillator interval 1..30 s
+0x021C,0x0000,kMonitorSelect,kSetupMonitor.kMonitorSelect,enum,0,7,1,0,,0,value-table:45,0,0,7,0,0,,,,manual,derived,Display table PRM TABLE #45
+0x021C,0x000A,kMonitorDimLevel,kSetupMonitor.kMonitorDimLevel,linear,-96,0,1,0,dB,0,,0,-96,0,1,0,,,,manual,observed,Monitor dim level -96..0 dB
+0x021C,0x000C,kMonitorSurrLevel,kSetupMonitor.kMonitorSurrLevel,enum,0,127,1,0,,0,value-table:33,0,0,127,0,0,,,,manual,derived,Display table PRM TABLE #33
+0x021C,0x000D,kMonitorLevel,kSetupMonitor.kMonitorLevel,fader,0,1023,1,0,dB,2,fader-table.csv,0,-inf,10,0,0,,,,manual,observed,Official fader curve (PRM TABLE #03)
+0x021C,0x000F,kMonitorOutL,kSetupMonitor.kMonitorOutL,enum,0,50,1,0,,0,value-table:46,0,0,50,0,0,,,,manual,derived,Display table PRM TABLE #46
+0x021C,0x0010,kMonitorOutR,kSetupMonitor.kMonitorOutR,enum,0,50,1,0,,0,value-table:46,0,0,50,0,0,,,,manual,derived,Display table PRM TABLE #46
+0x021C,0x0011,kMonitorOutC,kSetupMonitor.kMonitorOutC,enum,0,50,1,0,,0,value-table:46,0,0,50,0,0,,,,manual,derived,Display table PRM TABLE #46
+0x021E,0x0002,kDelayTime,kSetupSlotDelay.kDelayTime,linear,0,60000,0.01,0,ms,2,,0,0,600,0,0,,,,manual,observed,"Out-port/monitor/cue delay: 1 count = 0.01 ms, 0..600.00 ms"
+0x021F,0x0002,kDelayTime,kSetupOmniDelay.kDelayTime,linear,0,60000,0.01,0,ms,2,,0,0,600,0,0,,,,manual,observed,"Out-port/monitor/cue delay: 1 count = 0.01 ms, 0..600.00 ms"
+0x0220,0x0002,kDelayTime,kSetupD2TrOutDelay.kDelayTime,linear,0,60000,0.01,0,ms,2,,0,0,600,0,0,,,,manual,observed,"Out-port/monitor/cue delay: 1 count = 0.01 ms, 0..600.00 ms"
+0x0221,0x0002,kDelayTime,kSetupMonitorDelay.kDelayTime,linear,0,60000,0.01,0,ms,2,,0,0,600,0,0,,,,manual,observed,"Out-port/monitor/cue delay: 1 count = 0.01 ms, 0..600.00 ms"
+0x0222,0x0002,kDelayTime,kSetupCueDelay.kDelayTime,linear,0,60000,0.01,0,ms,2,,0,0,600,0,0,,,,manual,observed,"Out-port/monitor/cue delay: 1 count = 0.01 ms, 0..600.00 ms"
+0x022C,0x0000,kCustomFader1,kSetupCustomFader.kCustomFader1,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0001,kCustomFader2,kSetupCustomFader.kCustomFader2,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0002,kCustomFader3,kSetupCustomFader.kCustomFader3,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0003,kCustomFader4,kSetupCustomFader.kCustomFader4,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0004,kCustomFader5,kSetupCustomFader.kCustomFader5,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0005,kCustomFader6,kSetupCustomFader.kCustomFader6,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0006,kCustomFader7,kSetupCustomFader.kCustomFader7,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0007,kCustomFader8,kSetupCustomFader.kCustomFader8,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0008,kCustomFader9,kSetupCustomFader.kCustomFader9,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0009,kCustomFader10,kSetupCustomFader.kCustomFader10,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x000A,kCustomFader11,kSetupCustomFader.kCustomFader11,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x000B,kCustomFader12,kSetupCustomFader.kCustomFader12,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x000C,kCustomFader13,kSetupCustomFader.kCustomFader13,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x000D,kCustomFader14,kSetupCustomFader.kCustomFader14,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x000E,kCustomFader15,kSetupCustomFader.kCustomFader15,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x000F,kCustomFader16,kSetupCustomFader.kCustomFader16,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0010,kCustomFader17,kSetupCustomFader.kCustomFader17,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0011,kCustomFader18,kSetupCustomFader.kCustomFader18,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0012,kCustomFader19,kSetupCustomFader.kCustomFader19,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0013,kCustomFader20,kSetupCustomFader.kCustomFader20,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0014,kCustomFader21,kSetupCustomFader.kCustomFader21,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0015,kCustomFader22,kSetupCustomFader.kCustomFader22,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0016,kCustomFader23,kSetupCustomFader.kCustomFader23,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0017,kCustomFader24,kSetupCustomFader.kCustomFader24,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0018,kCustomFader25,kSetupCustomFader.kCustomFader25,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0019,kCustomFader26,kSetupCustomFader.kCustomFader26,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x001A,kCustomFader27,kSetupCustomFader.kCustomFader27,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x001B,kCustomFader28,kSetupCustomFader.kCustomFader28,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x001C,kCustomFader29,kSetupCustomFader.kCustomFader29,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x001D,kCustomFader30,kSetupCustomFader.kCustomFader30,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x001E,kCustomFader31,kSetupCustomFader.kCustomFader31,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x001F,kCustomFader32,kSetupCustomFader.kCustomFader32,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0020,kCustomStrip1,kSetupCustomFader.kCustomStrip1,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0021,kCustomStrip2,kSetupCustomFader.kCustomStrip2,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0022,kCustomStrip3,kSetupCustomFader.kCustomStrip3,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x022C,0x0023,kCustomStrip4,kSetupCustomFader.kCustomStrip4,enum,-1,99,1,0,,0,value-table:51,0,-1,99,1,0,,,,manual,derived,Display table PRM TABLE #51
+0x032D,0x0001,kHAGain,kBackupInputHA.kHAGain,linear,0,72,-1,10,dB,0,,0,-62,10,1,0,,,,manual,observed,"HA gain: raw = 10 - dB (10 = 0 dB, 72 = -62 dB)"
